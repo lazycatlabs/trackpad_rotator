@@ -1,4 +1,4 @@
-// Renders the DMG window background (660×400 pt) with AppKit.
+// Renders the DMG window background (660×460 pt) with AppKit.
 // Usage: swift Scripts/make-dmg-background.swift <icon.png> <output.png> <scale>
 // Icon positions must match make-dmg.sh: app at (180, 250), Applications at (480, 250).
 import AppKit
@@ -7,7 +7,7 @@ let args = CommandLine.arguments
 let icon = NSImage(contentsOfFile: args[1])!
 let out = args[2]
 let scale = CGFloat(Double(args[3]) ?? 1)
-let size = NSSize(width: 660, height: 400)
+let size = NSSize(width: 660, height: 460)
 
 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
@@ -64,6 +64,24 @@ arrow.lineJoinStyle = .round
 ink.setStroke()
 arrow.stroke()
 
+// Install steps along the bottom, under a hairline.
+ink.withAlphaComponent(0.15).setFill()
+NSRect(x: 34, y: 346, width: 592, height: 1).fill()
+let steps = [
+    "Drag Trackpad Rotator into Applications",
+    "Open it from Applications or Launchpad",
+    "Allow Accessibility and Input Monitoring",
+]
+let column = 592 / CGFloat(steps.count)
+for (i, step) in steps.enumerated() {
+    let x = 34 + CGFloat(i) * column
+    NSAttributedString(string: "0\(i + 1)", attributes: [
+        .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold), .foregroundColor: indigo,
+    ]).draw(at: NSPoint(x: x, y: 372))
+    NSAttributedString(string: step, attributes: [
+        .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: ink.withAlphaComponent(0.8),
+    ]).draw(in: NSRect(x: x + 24, y: 370, width: column - 40, height: 40))
+}
 
 NSGraphicsContext.current = nil
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out))

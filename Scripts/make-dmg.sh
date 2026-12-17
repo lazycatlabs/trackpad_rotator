@@ -22,7 +22,7 @@ hdiutil detach "/Volumes/$VOLUME" -quiet 2>/dev/null || true
 hdiutil create -volname "$VOLUME" -srcfolder "$WORK/src" -fs HFS+ -format UDRW -ov "$WORK/rw.dmg" -quiet
 hdiutil attach "$WORK/rw.dmg" -readwrite -noverify -noautoopen -quiet
 
-# Window is 660×400 of content; bounds include the 28 pt title bar.
+# Window is 660×460 of content; bounds include the 28 pt title bar.
 osascript <<EOF
 tell application "Finder"
     tell disk "$VOLUME"
@@ -30,7 +30,7 @@ tell application "Finder"
         set current view of container window to icon view
         set toolbar visible of container window to false
         set statusbar visible of container window to false
-        set bounds of container window to {200, 120, 860, 548}
+        set bounds of container window to {200, 120, 860, 608}
         set opts to icon view options of container window
         set arrangement of opts to not arranged
         set icon size of opts to 112
@@ -47,7 +47,7 @@ tell application "Finder"
         close
         open
         set pathbar visible of container window to false
-        set bounds of container window to {200, 120, 860, 548}
+        set bounds of container window to {200, 120, 860, 608}
         update without registering applications
         delay 2
         close
