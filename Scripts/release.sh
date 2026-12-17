@@ -49,12 +49,8 @@ rm "$OUT/notarize.zip"
 
 ditto -c -k --keepParent "$APP" "$OUT/$NAME.zip"
 
-# DMG with an Applications shortcut, signed, notarized and stapled.
-mkdir "$OUT/dmg"
-cp -R "$APP" "$OUT/dmg/"
-ln -s /Applications "$OUT/dmg/Applications"
-hdiutil create -volname "Trackpad Rotator" -srcfolder "$OUT/dmg" -format UDZO -ov "$OUT/$NAME.dmg" -quiet
-rm -rf "$OUT/dmg"
+# Styled DMG with an Applications shortcut, signed, notarized and stapled.
+Scripts/make-dmg.sh "$APP" "$OUT/$NAME.dmg"
 # Cloud-managed signing can't sign a DMG; notarization accepts it unsigned, so sign only with a local certificate.
 IDENTITY=$(security find-identity -v -p codesigning | grep -m1 "Developer ID Application:.*($TEAM)" | awk '{print $2}' || true)
 [[ -n "$IDENTITY" ]] && codesign --sign "$IDENTITY" --timestamp "$OUT/$NAME.dmg"
