@@ -11,7 +11,8 @@ cd "$(dirname "$0")/.."
 
 VOLUME="Trackpad Rotator"
 WORK=$(mktemp -d)
-trap 'hdiutil detach "/Volumes/$VOLUME" -quiet 2>/dev/null || true; rm -rf "$WORK"' EXIT
+DEVICE=
+trap '[[ -n $DEVICE ]] && hdiutil detach "$DEVICE" -force -quiet; rm -rf "$WORK"' EXIT
 
 mkdir -p "$WORK/src/.background"
 cp -R "$APP" "$WORK/src/"
@@ -20,14 +21,17 @@ xcrun swift Scripts/make-dmg-background.swift Resources/AppIcon-1024.png "$WORK/
 xcrun swift Scripts/make-dmg-background.swift Resources/AppIcon-1024.png "$WORK/bg@2x.png" 2
 tiffutil -cathidpicheck "$WORK/bg.png" "$WORK/bg@2x.png" -out "$WORK/src/.background/background.tiff" 2>/dev/null
 
-hdiutil detach "/Volumes/$VOLUME" -quiet 2>/dev/null || true
-hdiutil create -volname "$VOLUME" -srcfolder "$WORK/src" -fs HFS+ -format UDRW -ov "$WORK/rw.dmg" -quiet
-hdiutil attach "$WORK/rw.dmg" -readwrite -noverify -noautoopen -quiet
+# Lay out under a unique name, so Finder can't pick an open installer with the same name.
+hdiutil create -volname "$VOLUME $$" -srcfolder "$WORK/src" -fs HFS+ -format UDRW -ov "$WORK/rw.dmg" -quiet
+# Detach by device: renaming the volume below moves its mount path.
+ATTACHED=$(hdiutil attach "$WORK/rw.dmg" -readwrite -noverify -noautoopen 2>/dev/null | grep Apple_HFS)
+DEVICE=${ATTACHED%%[[:space:]]*}
+MOUNT=${ATTACHED##*$'\t'}
 
 # Window is 660×460 of content; bounds include the 28 pt title bar.
 osascript <<EOF
 tell application "Finder"
-    tell disk "$VOLUME"
+    tell disk "$VOLUME $$"
         open
         set current view of container window to icon view
         set toolbar visible of container window to false
@@ -57,7 +61,9 @@ tell application "Finder"
 end tell
 EOF
 
-chmod -Rf go-w "/Volumes/$VOLUME" || true
+chmod -Rf go-w "$MOUNT" || true
+diskutil rename "$MOUNT" "$VOLUME" >/dev/null
 sync
-hdiutil detach "/Volumes/$VOLUME" -quiet
+hdiutil detach "$DEVICE" -quiet
+DEVICE=
 hdiutil convert "$WORK/rw.dmg" -format UDZO -imagekey zlib-level=9 -ov -o "$DMG" -quiet
