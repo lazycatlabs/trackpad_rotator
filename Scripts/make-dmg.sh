@@ -3,10 +3,12 @@
 # Usage: Scripts/make-dmg.sh <path/to/Trackpad Rotator.app> <output.dmg>
 # Finder lays the window out, so the first run asks to let Terminal control Finder.
 set -euo pipefail
+
+# Resolve the paths against the caller's directory before moving to the repository root.
+APP=${1:A}
+DMG=${2:A}
 cd "$(dirname "$0")/.."
 
-APP=$1
-DMG=$2
 VOLUME="Trackpad Rotator"
 WORK=$(mktemp -d)
 trap 'hdiutil detach "/Volumes/$VOLUME" -quiet 2>/dev/null || true; rm -rf "$WORK"' EXIT
