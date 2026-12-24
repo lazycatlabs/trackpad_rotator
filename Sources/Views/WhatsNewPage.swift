@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The What's New sheet: release notes for this version, and for the update when there is one.
 struct WhatsNewPage: View {
-    let updates: UpdateChecker
+    @Environment(UpdateChecker.self) private var updates
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

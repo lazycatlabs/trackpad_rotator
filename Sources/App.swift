@@ -4,6 +4,7 @@ import SwiftUI
 struct TrackpadRotatorApp: App {
     @State private var status = StatusViewModel()
     @State private var settings = SettingsViewModel()
+    @State private var updates = UpdateChecker()
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
@@ -22,6 +23,7 @@ struct TrackpadRotatorApp: App {
             MainPage()
                 .environment(status)
                 .environment(settings)
+                .environment(updates)
         }
         .windowResizability(.contentSize)
     }
