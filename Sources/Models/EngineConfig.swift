@@ -71,6 +71,37 @@ struct AxisTransform: Equatable {
     }
 }
 
+/// What sliding one finger along an edge does.
+enum EdgeAction: String, CaseIterable, Identifiable, Codable {
+    case off, brightness, volume, keyboardBrightness, tracks, zoom, tabs, undo, custom
+
+    var id: Self { self }
+}
+
+/// A key press recorded by the user.
+struct KeyShortcut: Equatable, Codable {
+    var keyCode: UInt16
+    /// `NSEvent.ModifierFlags`, which share their bits with `CGEventFlags`.
+    var modifiers: UInt64
+    /// How it's shown, e.g. "⇧⌘K", in the keyboard layout it was recorded with.
+    var label: String
+}
+
+struct EdgeSetting: Equatable, Codable {
+    var action = EdgeAction.off
+    /// Pressed on each step up or right, and down or left, when the action is `custom`.
+    var more: KeyShortcut?
+    var less: KeyShortcut?
+}
+
+/// What each edge of the trackpad does, as you see it after the rotation.
+struct EdgeActions: Equatable, Codable {
+    var left = EdgeSetting(action: .brightness)
+    var right = EdgeSetting(action: .volume)
+    var top = EdgeSetting()
+    var bottom = EdgeSetting()
+}
+
 struct EngineConfig: Equatable {
     var enabled = true
     var transform = AxisTransform()
@@ -82,13 +113,24 @@ struct EngineConfig: Equatable {
     var notificationCenterSwipe = true
     /// Turn three- and four-finger swipes; System Settings still decides what they do.
     var dockSwipes = true
-    /// One finger up or down along your left edge sets brightness, along your right edge volume.
+    /// One finger along an edge runs that edge's action, per kind of trackpad.
     var edgeSlidersBuiltIn = false
     var edgeSlidersExternal = false
+    var edgeActions = EdgeActions()
+    /// Smaller steps for volume and brightness, like holding Shift+Option on the keyboard.
+    var edgeSliderFine = false
+    /// Leave everything but the edge sliders to macOS. Read `edgeSlidersOnlyActive` or `remaps` instead.
+    var edgeSlidersOnly = false
     /// A haptic tick on each step, on trackpads that have Force Touch.
     var edgeSliderHaptics = true
     var target: DeviceTarget = .externalTrackpads
     /// Multipliers on top of macOS's own tracking/scroll speed.
     var pointerSpeed = 1.0
     var scrollSpeed = 1.0
+
+    var hasEdgeSliders: Bool { edgeSlidersBuiltIn || edgeSlidersExternal }
+    /// Ignored while no trackpad has edge sliders, or the app would silently do nothing.
+    var edgeSlidersOnlyActive: Bool { edgeSlidersOnly && hasEdgeSliders }
+    /// Whether pointer, scroll and swipes are remapped at all.
+    var remaps: Bool { enabled && !edgeSlidersOnlyActive }
 }

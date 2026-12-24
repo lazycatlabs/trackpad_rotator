@@ -15,6 +15,7 @@ struct SpeedSection: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .disabled(settings.config.edgeSlidersOnlyActive)
     }
 }
 

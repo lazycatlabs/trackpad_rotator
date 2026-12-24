@@ -17,7 +17,7 @@ extension MainPage {
                 .accessibilityIdentifier("main.target")
                 TimelineView(.periodic(from: .now, by: Metrics.Main.activityRefresh)) { _ in
                     let active = settings.config.enabled && status.isTargetActive(settings.config.target)
-                    Label(active ? "Trackpad in use: remapping" : "Trackpad idle",
+                    Label(!active ? "Trackpad idle" : settings.config.remaps ? "Trackpad in use: remapping" : "Trackpad in use",
                           systemImage: active ? "hand.point.up.left.fill" : "hand.raised.slash")
                         .font(.caption)
                         .foregroundStyle(active ? .green : .secondary)

@@ -16,7 +16,7 @@ scroll and swipes.
 | Platform         | macOS 14.0+ |
 | Swift            | Swift 6 language mode, strict concurrency. UI state is `@MainActor @Observable`. |
 | Project          | `TrackpadRotator.xcodeproj` with a synchronized `Sources` folder: new files are picked up automatically. No packages. |
-| Bundle id        | `com.lazycatlabs.trackpadrotator` (logs use the same subsystem) |
+| Bundle id        | `com.lazycatlabs.trackpadrotator`; Debug builds add `.debug` (logs always use the subsystem without it) |
 | Localization     | English only, no String Catalog yet (see §4) |
 | Commits          | Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`), one commit per change, squash-merged PRs |
 
@@ -51,6 +51,15 @@ E2E tests (XCUITest; macOS drives the mouse while they run):
 ```bash
 xcodebuild test -project TrackpadRotator.xcodeproj -scheme TrackpadRotator
 ```
+
+Edge slider logic (no trackpad needed, doesn't touch the mouse):
+
+```bash
+./Scripts/check-edge-sliders.sh
+```
+
+Always test with a Debug build. Its `.debug` bundle id keeps it separate from the copy installed in `/Applications`, so
+tests never quit it or touch its settings and permissions. Don't test with `./build.sh` or Release: both use the real id.
 
 The tests launch the app with `-uiTesting`, which uses a throwaway settings store and skips permission prompts
 (`isUITesting` in `SettingsRepository.swift`). They find controls by `accessibilityIdentifier`, so keep those stable

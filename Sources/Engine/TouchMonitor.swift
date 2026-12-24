@@ -97,8 +97,8 @@ final class TouchMonitor: Sendable {
         }
         let now = CFAbsoluteTimeGetCurrent()
         let cfg = SettingsRepository.engine.get()
-        let edgeSwipeOn = cfg.enabled && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
-        let (openNotificationCenter, slide, landed) = devices.mutate { map -> (Bool, (EdgeSliderTracker.Control, Int)?, Bool) in
+        let edgeSwipeOn = cfg.remaps && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
+        let (openNotificationCenter, slide, landed) = devices.mutate { map -> (Bool, (EdgeSetting, Int)?, Bool) in
             guard var d = map[index] else { return (false, nil, false) }
             d.touches = points
             let touching = points.filter(\.isTouching)
@@ -129,26 +129,30 @@ final class TouchMonitor: Sendable {
                 d.edgeSwipe = EdgeSwipeTracker()
             }
 
-            var slide: (EdgeSliderTracker.Control, Int)?
+            var slide: (EdgeSetting, Int)?
             if cfg.enabled, d.isTrackpad, d.info.builtIn ? cfg.edgeSlidersBuiltIn : cfg.edgeSlidersExternal {
                 // Only the trackpads being remapped are turned; the others sit the usual way.
                 let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
                 slide = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
-                                            transform: transform)
+                                            transform: transform, actions: cfg.edgeActions, fine: cfg.edgeSliderFine)
             } else {
                 d.edgeSlider = EdgeSliderTracker()
             }
             map[index] = d
             return (fired, slide, landed)
         }
-        if landed, cfg.enabled, cfg.applyToPointer, !cfg.transform.isIdentity {
+        if landed, cfg.remaps, cfg.applyToPointer, !cfg.transform.isIdentity {
             DispatchQueue.main.async { MainActor.assumeIsolated { EventTapController.shared.fingerDown() } }
         }
         if openNotificationCenter {
             DispatchQueue.main.async { NotificationCenterUI.open() }
         }
-        if let (control, steps) = slide {
-            DispatchQueue.main.async { MediaKeys.adjust(control, steps: steps, haptic: cfg.edgeSliderHaptics) }
+        if let (setting, steps) = slide {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    EdgeKeys.perform(setting, steps: steps, fine: cfg.edgeSliderFine, haptic: cfg.edgeSliderHaptics)
+                }
+            }
         }
     }
 
@@ -157,7 +161,7 @@ final class TouchMonitor: Sendable {
         devices.mutate { map in map.values.contains { $0.matches(target) && $0.edgeSwipe.active } }
     }
 
-    /// True while a finger is sliding along an edge for volume or brightness, on any device.
+    /// True while a finger is sliding along an edge that has an action, on any device.
     /// A device that stops sending frames mid-slide (unplugged, asleep) stops counting after `releaseGrace`.
     var isEdgeSlideActive: Bool {
         let now = CFAbsoluteTimeGetCurrent()
