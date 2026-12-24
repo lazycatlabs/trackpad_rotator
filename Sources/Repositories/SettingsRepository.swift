@@ -55,6 +55,8 @@ final class SettingsRepository {
         if d.object(forKey: "dockSwipes") != nil { c.dockSwipes = d.bool(forKey: "dockSwipes") }
         c.edgeSlidersBuiltIn = d.bool(forKey: "edgeSlidersBuiltIn")
         c.edgeSlidersExternal = d.bool(forKey: "edgeSlidersExternal")
+        if let data = d.data(forKey: "edgeActions"),
+           let actions = try? JSONDecoder().decode(EdgeActions.self, from: data) { c.edgeActions = actions }
         if d.object(forKey: "edgeSliderHaptics") != nil {
             c.edgeSliderHaptics = d.bool(forKey: "edgeSliderHaptics")
         }
@@ -78,6 +80,7 @@ final class SettingsRepository {
         defaults.set(config.dockSwipes, forKey: "dockSwipes")
         defaults.set(config.edgeSlidersBuiltIn, forKey: "edgeSlidersBuiltIn")
         defaults.set(config.edgeSlidersExternal, forKey: "edgeSlidersExternal")
+        if let data = try? JSONEncoder().encode(config.edgeActions) { defaults.set(data, forKey: "edgeActions") }
         defaults.set(config.edgeSliderHaptics, forKey: "edgeSliderHaptics")
         defaults.set(config.target.rawValue, forKey: "target")
         defaults.set(config.pointerSpeed, forKey: "pointerSpeed")

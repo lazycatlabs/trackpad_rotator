@@ -52,6 +52,12 @@ E2E tests (XCUITest; macOS drives the mouse while they run):
 xcodebuild test -project TrackpadRotator.xcodeproj -scheme TrackpadRotator
 ```
 
+Edge slider logic (no trackpad needed, doesn't touch the mouse):
+
+```bash
+./Scripts/check-edge-sliders.sh
+```
+
 Always test with a Debug build. Its `.debug` bundle id keeps it separate from the copy installed in `/Applications`, so
 tests never quit it or touch its settings and permissions. Don't test with `./build.sh` or Release: both use the real id.
 

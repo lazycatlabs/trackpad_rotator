@@ -25,7 +25,7 @@ struct MenuBarPage: View {
             SpeedSection()
             Divider()
             VStack(alignment: .leading, spacing: Spacing.sm) {
-                Text("Volume & brightness").font(.subheadline.weight(.semibold))
+                Text("Edge sliders").font(.subheadline.weight(.semibold))
                 EdgeSliderSection()
             }
             Divider()

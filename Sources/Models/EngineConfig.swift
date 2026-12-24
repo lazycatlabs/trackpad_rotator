@@ -71,6 +71,25 @@ struct AxisTransform: Equatable {
     }
 }
 
+/// What sliding one finger along an edge does.
+enum EdgeAction: String, CaseIterable, Identifiable, Codable {
+    case off, brightness, volume
+
+    var id: Self { self }
+}
+
+struct EdgeSetting: Equatable, Codable {
+    var action = EdgeAction.off
+}
+
+/// What each edge of the trackpad does, as you see it after the rotation.
+struct EdgeActions: Equatable, Codable {
+    var left = EdgeSetting(action: .brightness)
+    var right = EdgeSetting(action: .volume)
+    var top = EdgeSetting()
+    var bottom = EdgeSetting()
+}
+
 struct EngineConfig: Equatable {
     var enabled = true
     var transform = AxisTransform()
@@ -82,13 +101,16 @@ struct EngineConfig: Equatable {
     var notificationCenterSwipe = true
     /// Turn three- and four-finger swipes; System Settings still decides what they do.
     var dockSwipes = true
-    /// One finger up or down along your left edge sets brightness, along your right edge volume.
+    /// One finger along an edge runs that edge's action, per kind of trackpad.
     var edgeSlidersBuiltIn = false
     var edgeSlidersExternal = false
+    var edgeActions = EdgeActions()
     /// A haptic tick on each step, on trackpads that have Force Touch.
     var edgeSliderHaptics = true
     var target: DeviceTarget = .externalTrackpads
     /// Multipliers on top of macOS's own tracking/scroll speed.
     var pointerSpeed = 1.0
     var scrollSpeed = 1.0
+
+    var hasEdgeSliders: Bool { edgeSlidersBuiltIn || edgeSlidersExternal }
 }

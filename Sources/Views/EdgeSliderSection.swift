@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Volume and brightness from the trackpad's edges, turned on per kind of trackpad.
+/// Sliders on the trackpad's edges: on which trackpads, and what each edge does.
 struct EdgeSliderSection: View {
     @Environment(SettingsViewModel.self) private var settings
 
@@ -14,15 +14,52 @@ struct EdgeSliderSection: View {
                     .accessibilityIdentifier("edgeSliders.external")
             }
             .toggleStyle(.checkbox)
+            Grid(alignment: .leading, horizontalSpacing: Spacing.md, verticalSpacing: Spacing.sm) {
+                EdgeRow(title: "Left", identifier: "edgeSliders.left", setting: $settings.config.edgeActions.left)
+                EdgeRow(title: "Right", identifier: "edgeSliders.right", setting: $settings.config.edgeActions.right)
+                EdgeRow(title: "Top", identifier: "edgeSliders.top", setting: $settings.config.edgeActions.top)
+                EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", setting: $settings.config.edgeActions.bottom)
+            }
+            .disabled(!settings.config.hasEdgeSliders)
             Toggle("Haptic feedback on each step", isOn: $settings.config.edgeSliderHaptics)
                 .toggleStyle(.checkbox)
-                .disabled(!settings.config.edgeSlidersBuiltIn && !settings.config.edgeSlidersExternal)
+                .disabled(!settings.config.hasEdgeSliders)
                 .accessibilityIdentifier("edgeSliders.haptics")
-            Text("Slide one finger up or down along your left edge for brightness, or your right edge for volume.")
+            Text("Slide one finger along an edge: up or right for more, down or left for less. Edges are as you see them, after the orientation you picked.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One edge and the action it runs.
+private struct EdgeRow: View {
+    var title: LocalizedStringKey
+    var identifier: String
+    @Binding var setting: EdgeSetting
+
+    var body: some View {
+        GridRow {
+            Text(title)
+                .accessibilityHidden(true) // the picker carries the same label
+            Picker(title, selection: $setting.action) {
+                ForEach(EdgeAction.allCases) { Text($0.title).tag($0) }
+            }
+            .labelsHidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+private extension EdgeAction {
+    var title: LocalizedStringKey {
+        switch self {
+        case .off: "Off"
+        case .brightness: "Brightness"
+        case .volume: "Volume"
+        }
     }
 }

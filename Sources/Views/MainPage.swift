@@ -58,7 +58,7 @@ struct MainPage: View {
             GroupBox("Speed") { SpeedSection().padding(Spacing.sm) }
         case .gestures:
             GroupBox("Apply to") { TargetSection().padding(Spacing.sm) }
-            GroupBox("Volume & brightness") { EdgeSliderSection().padding(Spacing.sm) }
+            GroupBox("Edge sliders") { EdgeSliderSection().padding(Spacing.sm) }
             Text("System gestures (Mission Control swipes, pinch, rotate) are handled by macOS and are not remapped.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)

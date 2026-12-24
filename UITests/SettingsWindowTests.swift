@@ -111,6 +111,19 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertTrue(element("edgeSliders.haptics").isEnabled)
     }
 
+    func testEdgeActionsCanBeChosen() {
+        openSettings()
+        show("Gestures")
+        let shown = { (edge: String) in self.element("edgeSliders.\(edge)").value as? String }
+        XCTAssertFalse(element("edgeSliders.top").isEnabled, "off while no trackpad has edge sliders")
+        element("edgeSliders.external").click()
+        XCTAssertEqual(["left", "right", "top", "bottom"].map(shown), ["Brightness", "Volume", "Off", "Off"])
+        element("edgeSliders.top").click()
+        app.menuItems["Volume"].firstMatch.click()
+        XCTAssertEqual(shown("top"), "Volume")
+        snapshot("edge-actions")
+    }
+
     func testSpeedButtonsStepByHundredths() {
         openSettings()
         show("Orientation")
