@@ -23,6 +23,9 @@ enum EdgeKeys {
                            : keyCode(for: "-") ?? kVK_ANSI_Minus, .maskCommand)
             case .tabs: press(kVK_Tab, more ? .maskControl : [.maskControl, .maskShift])
             case .undo: press(keyCode(for: "z") ?? kVK_ANSI_Z, more ? [.maskCommand, .maskShift] : .maskCommand)
+            case .custom:
+                guard let key = more ? setting.more : setting.less else { return }
+                press(Int(key.keyCode), CGEventFlags(rawValue: key.modifiers))
             }
             // A tick on Force Touch trackpads, so each step can be felt.
             if haptic { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
@@ -72,5 +75,26 @@ enum EdgeKeys {
                 return status == noErr && String(utf16CodeUnits: chars, count: length) == String(character)
             }
         }
+    }
+}
+
+extension KeyShortcut {
+    /// The key press in `event`, labelled the way menus show it.
+    @MainActor init(_ event: NSEvent) {
+        // Fn and keypad stay in: macOS's own arrow and F-key shortcuts need them.
+        let flags = event.modifierFlags.intersection([.control, .option, .shift, .command, .function, .numericPad])
+        let symbols: [(NSEvent.ModifierFlags, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
+        let names: [Int: String] = [
+            kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
+            kVK_Return: "↩", kVK_ANSI_KeypadEnter: "⌤", kVK_Tab: "⇥", kVK_Space: "Space", kVK_Delete: "⌫", kVK_ForwardDelete: "⌦",
+            kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟",
+        ]
+        let typed = event.characters(byApplyingModifiers: []) ?? ""
+        var name = names[Int(event.keyCode)] ?? typed.uppercased()
+        if let c = typed.utf16.first, (NSF1FunctionKey...NSF35FunctionKey).contains(Int(c)) {
+            name = "F\(Int(c) - NSF1FunctionKey + 1)"
+        }
+        self.init(keyCode: event.keyCode, modifiers: UInt64(flags.rawValue),
+                  label: symbols.filter { flags.contains($0.0) }.map(\.1).joined() + name)
     }
 }

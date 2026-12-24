@@ -124,6 +124,25 @@ final class SettingsWindowTests: XCTestCase {
         snapshot("edge-actions")
     }
 
+    func testCustomShortcutIsRecorded() {
+        openSettings()
+        show("Gestures")
+        element("edgeSliders.external").click()
+        XCTAssertFalse(element("edgeSliders.left.more").exists, "only for custom shortcuts")
+        element("edgeSliders.left").click()
+        app.menuItems["Custom shortcuts"].firstMatch.click()
+        let more = element("edgeSliders.left.more")
+        XCTAssertTrue(more.waitForExistence(timeout: 3))
+        more.click()
+        app.typeKey("k", modifierFlags: [.command, .shift])
+        XCTAssertEqual(more.value as? String, "⇧⌘K")
+        more.click()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(more.value as? String, "⇧⌘K", "Escape cancels")
+        XCTAssertEqual(element("edgeSliders.left.less").value as? String, "Not set")
+        snapshot("edge-custom-shortcuts")
+    }
+
     func testOnlyEdgeSlidersTurnsOffRemapping() {
         openSettings()
         show("Gestures")

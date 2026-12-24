@@ -17,8 +17,8 @@ struct EdgeSliderSection: View {
             Grid(alignment: .leading, horizontalSpacing: Spacing.md, verticalSpacing: Spacing.sm) {
                 EdgeRow(title: "Left", identifier: "edgeSliders.left", setting: $settings.config.edgeActions.left)
                 EdgeRow(title: "Right", identifier: "edgeSliders.right", setting: $settings.config.edgeActions.right)
-                EdgeRow(title: "Top", identifier: "edgeSliders.top", setting: $settings.config.edgeActions.top)
-                EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", setting: $settings.config.edgeActions.bottom)
+                EdgeRow(title: "Top", identifier: "edgeSliders.top", sideways: true, setting: $settings.config.edgeActions.top)
+                EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", sideways: true, setting: $settings.config.edgeActions.bottom)
             }
             .disabled(!settings.config.hasEdgeSliders)
             Toggle("Haptic feedback on each step", isOn: $settings.config.edgeSliderHaptics)
@@ -42,10 +42,12 @@ struct EdgeSliderSection: View {
     }
 }
 
-/// One edge and the action it runs.
+/// One edge and the action it runs, with a second row for the keys of a custom one.
 private struct EdgeRow: View {
     var title: LocalizedStringKey
     var identifier: String
+    /// Slides on this edge go left and right rather than up and down.
+    var sideways = false
     @Binding var setting: EdgeSetting
 
     var body: some View {
@@ -58,6 +60,17 @@ private struct EdgeRow: View {
             .labelsHidden()
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier(identifier)
+        }
+        if setting.action == .custom {
+            GridRow {
+                Text(verbatim: "") // keeps the title column; Color.clear would take half the width
+                HStack(spacing: Spacing.md) {
+                    ShortcutRecorder(title: sideways ? "Left" : "Down", systemImage: sideways ? "arrow.left" : "arrow.down",
+                                     identifier: "\(identifier).less", shortcut: $setting.less)
+                    ShortcutRecorder(title: sideways ? "Right" : "Up", systemImage: sideways ? "arrow.right" : "arrow.up",
+                                     identifier: "\(identifier).more", shortcut: $setting.more)
+                }
+            }
         }
     }
 }
@@ -73,6 +86,7 @@ private extension EdgeAction {
         case .zoom: "Zoom"
         case .tabs: "Switch tabs"
         case .undo: "Undo / redo"
+        case .custom: "Custom shortcuts"
         }
     }
 }

@@ -58,7 +58,7 @@ enum EdgeSliderCheck {
         precondition(steps(.volume, fine: true) > steps(.volume) && steps(.volume) > steps(.zoom)
             && steps(.zoom) > steps(.tracks) && steps(.tracks) >= 1)
 
-        let saved = EdgeActions(top: .init(action: .volume))
+        let saved = EdgeActions(top: .init(action: .custom, more: .init(keyCode: 40, modifiers: 1 << 20, label: "⌘K")))
         precondition(try! JSONDecoder().decode(EdgeActions.self, from: JSONEncoder().encode(saved)) == saved)
 
         var c = EngineConfig()

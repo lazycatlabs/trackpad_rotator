@@ -73,13 +73,25 @@ struct AxisTransform: Equatable {
 
 /// What sliding one finger along an edge does.
 enum EdgeAction: String, CaseIterable, Identifiable, Codable {
-    case off, brightness, volume, keyboardBrightness, tracks, zoom, tabs, undo
+    case off, brightness, volume, keyboardBrightness, tracks, zoom, tabs, undo, custom
 
     var id: Self { self }
 }
 
+/// A key press recorded by the user.
+struct KeyShortcut: Equatable, Codable {
+    var keyCode: UInt16
+    /// `NSEvent.ModifierFlags`, which share their bits with `CGEventFlags`.
+    var modifiers: UInt64
+    /// How it's shown, e.g. "⇧⌘K", in the keyboard layout it was recorded with.
+    var label: String
+}
+
 struct EdgeSetting: Equatable, Codable {
     var action = EdgeAction.off
+    /// Pressed on each step up or right, and down or left, when the action is `custom`.
+    var more: KeyShortcut?
+    var less: KeyShortcut?
 }
 
 /// What each edge of the trackpad does, as you see it after the rotation.
