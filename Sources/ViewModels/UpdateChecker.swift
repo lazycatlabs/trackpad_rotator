@@ -50,7 +50,9 @@ final class UpdateChecker {
             // releases/latest already skips drafts and pre-releases, so no paging is needed.
             async let latest = fetch("latest")
             async let current = fetch("tags/v\(appVersion)")
-            self.latest = try await latest.flatMap { $0.isStable ? $0 : nil }
+            let newest = try await latest.flatMap { $0.isStable ? $0 : nil }
+            // A withdrawn release isn't offered any more, but an update already started keeps its controls.
+            if newest != nil || install == .idle { self.latest = newest }
             self.current = try await current
             state = .upToDate
         } catch {
