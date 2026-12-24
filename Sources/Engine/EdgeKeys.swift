@@ -21,6 +21,7 @@ enum EdgeKeys {
                 // "+" has its own key on some layouts; on the others ⌘= is what zooms in.
                 press(more ? keyCode(for: "+") ?? keyCode(for: "=") ?? kVK_ANSI_Equal
                            : keyCode(for: "-") ?? kVK_ANSI_Minus, .maskCommand)
+            case .tabs: press(kVK_Tab, more ? .maskControl : [.maskControl, .maskShift])
             }
             // A tick on Force Touch trackpads, so each step can be felt.
             if haptic { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
@@ -28,11 +29,17 @@ enum EdgeKeys {
     }
 
     private static func press(_ key: Int, _ flags: CGEventFlags) {
-        for down in [true, false] {
+        func post(_ key: Int, down: Bool, _ flags: CGEventFlags) {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: down)
             event?.flags = flags
             event?.post(tap: .cghidEventTap)
         }
+        // Tab switchers wait for Control to be let go, so press and release it for real.
+        let control = flags.contains(.maskControl)
+        if control { post(kVK_Control, down: true, .maskControl) }
+        post(key, down: true, flags)
+        post(key, down: false, flags)
+        if control { post(kVK_Control, down: false, []) }
     }
 
     /// `fine` holds Shift+Option, which macOS takes as a smaller step (half of one on macOS 27).

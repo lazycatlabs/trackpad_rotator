@@ -22,7 +22,7 @@ struct EdgeSliderTracker {
     static func stepLength(_ action: EdgeAction, fine: Bool) -> Double {
         switch action {
         case .off, .brightness, .volume, .keyboardBrightness: fine ? 2.5 : 5
-        case .zoom: 10
+        case .zoom, .tabs: 10
         case .tracks: 25
         }
     }

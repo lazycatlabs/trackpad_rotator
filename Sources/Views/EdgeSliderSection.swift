@@ -71,6 +71,7 @@ private extension EdgeAction {
         case .keyboardBrightness: "Keyboard brightness"
         case .tracks: "Previous / next track"
         case .zoom: "Zoom"
+        case .tabs: "Switch tabs"
         }
     }
 }
