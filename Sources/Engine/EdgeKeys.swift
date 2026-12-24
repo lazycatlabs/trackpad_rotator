@@ -6,22 +6,24 @@ enum EdgeKeys {
     // NX_KEYTYPE_* from IOKit's ev_keymap.h.
     private static let soundUp = 0, soundDown = 1, brightnessUp = 2, brightnessDown = 3
 
-    static func perform(_ setting: EdgeSetting, steps: Int, haptic: Bool) {
+    static func perform(_ setting: EdgeSetting, steps: Int, fine: Bool, haptic: Bool) {
         let more = steps > 0
         for _ in 0..<abs(steps) {
             switch setting.action {
             case .off: return
-            case .volume: pressMedia(more ? soundUp : soundDown)
-            case .brightness: pressMedia(more ? brightnessUp : brightnessDown)
+            case .volume: pressMedia(more ? soundUp : soundDown, fine: fine)
+            case .brightness: pressMedia(more ? brightnessUp : brightnessDown, fine: fine)
             }
             // A tick on Force Touch trackpads, so each step can be felt.
             if haptic { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         }
     }
 
-    private static func pressMedia(_ key: Int) {
+    /// `fine` holds Shift+Option, which macOS takes as a smaller step (half of one on macOS 27).
+    private static func pressMedia(_ key: Int, fine: Bool) {
         for state in [0xA, 0xB] { // down, up
-            let flags = NSEvent.ModifierFlags(rawValue: UInt(state << 8))
+            var flags = NSEvent.ModifierFlags(rawValue: UInt(state << 8))
+            if fine { flags.formUnion([.shift, .option]) }
             let event = NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: flags,
                                            timestamp: 0, windowNumber: 0, context: nil,
                                            subtype: 8, data1: (key << 16) | (state << 8), data2: -1)

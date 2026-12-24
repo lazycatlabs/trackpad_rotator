@@ -105,6 +105,8 @@ struct EngineConfig: Equatable {
     var edgeSlidersBuiltIn = false
     var edgeSlidersExternal = false
     var edgeActions = EdgeActions()
+    /// Smaller steps for volume and brightness, like holding Shift+Option on the keyboard.
+    var edgeSliderFine = false
     /// Leave everything but the edge sliders to macOS. Read `edgeSlidersOnlyActive` or `remaps` instead.
     var edgeSlidersOnly = false
     /// A haptic tick on each step, on trackpads that have Force Touch.

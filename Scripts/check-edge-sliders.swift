@@ -9,7 +9,7 @@ enum EdgeSliderCheck {
     /// Slides one finger between two points given in *your* frame, as shares of the pad from its
     /// centre (-0.5...0.5, +y down), and returns what was adjusted and by how many steps.
     static func slide(_ from: (Double, Double), _ to: (Double, Double), _ transform: AxisTransform,
-                      _ actions: EdgeActions) -> (EdgeAction?, Int) {
+                      _ actions: EdgeActions, fine: Bool = false) -> (EdgeAction?, Int) {
         var tracker = EdgeSliderTracker()
         var total = 0, action: EdgeAction?
         for i in 0...50 {
@@ -20,7 +20,7 @@ enum EdgeSliderCheck {
             let pad = (x: want.x * ex.x + want.y * ex.y, y: want.x * ey.x + want.y * ey.y)
             let touch = TouchPoint(id: 1, state: 4, x: Float(pad.x + 0.5), y: Float(0.5 - pad.y), size: 1)
             if let (a, steps) = tracker.update(touching: [touch], widthMM: width, heightMM: height,
-                                               transform: transform, actions: actions) {
+                                               transform: transform, actions: actions, fine: fine) {
                 action = a.action
                 total += steps
             }
@@ -50,6 +50,12 @@ enum EdgeSliderCheck {
             expect("middle", slide((0, 0.3), (0, -0.3), t, all), nil, 0)
             expect("top is off by default", slide((-0.3, -0.49), (0.3, -0.49), t, EdgeActions()), nil, 0)
         }
+
+        // The same slide takes more steps when fine.
+        func steps(fine: Bool) -> Int {
+            slide((-0.49, 0.45), (-0.49, -0.45), AxisTransform(), all, fine: fine).1
+        }
+        precondition(steps(fine: true) > steps(fine: false) && steps(fine: false) >= 1)
 
         let saved = EdgeActions(top: .init(action: .volume))
         precondition(try! JSONDecoder().decode(EdgeActions.self, from: JSONEncoder().encode(saved)) == saved)

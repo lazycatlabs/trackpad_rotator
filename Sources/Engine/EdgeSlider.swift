@@ -17,12 +17,14 @@ struct EdgeSliderTracker {
 
     private let edgeZone = 8.0  // mm from an edge where the finger has to land
     private let decideAfter = 3.0 // mm of travel before it's known whether this is a slide
-    private let stepLength = 5.0 // mm of travel per step
+
+    /// Millimetres of travel per step.
+    static func stepLength(fine: Bool) -> Double { fine ? 2.5 : 5 }
 
     /// Feed every touch frame. Returns the edge's setting and how many steps to move it
     /// (positive is up), or nil. `transform` maps pad vectors to your frame.
     mutating func update(touching: [TouchPoint], widthMM: Double, heightMM: Double,
-                         transform: AxisTransform, actions: EdgeActions) -> (EdgeSetting, Int)? {
+                         transform: AxisTransform, actions: EdgeActions, fine: Bool) -> (EdgeSetting, Int)? {
         // One finger only; a second finger or a new finger starts over.
         guard touching.count == 1, widthMM > 0, heightMM > 0,
               finger == nil || finger == touching[0].id else {
@@ -63,6 +65,7 @@ struct EdgeSliderTracker {
             return nil
         }
         // +y is down in your frame, so up is negative travel.
+        let stepLength = Self.stepLength(fine: fine)
         let steps = Int(((isVertical ? -p.y : p.x) - anchor) / stepLength)
         guard steps != 0 else { return nil }
         anchor += Double(steps) * stepLength

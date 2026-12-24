@@ -134,7 +134,7 @@ final class TouchMonitor: Sendable {
                 // Only the trackpads being remapped are turned; the others sit the usual way.
                 let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
                 slide = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
-                                            transform: transform, actions: cfg.edgeActions)
+                                            transform: transform, actions: cfg.edgeActions, fine: cfg.edgeSliderFine)
             } else {
                 d.edgeSlider = EdgeSliderTracker()
             }
@@ -150,7 +150,7 @@ final class TouchMonitor: Sendable {
         if let (setting, steps) = slide {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    EdgeKeys.perform(setting, steps: steps, haptic: cfg.edgeSliderHaptics)
+                    EdgeKeys.perform(setting, steps: steps, fine: cfg.edgeSliderFine, haptic: cfg.edgeSliderHaptics)
                 }
             }
         }
