@@ -6,7 +6,7 @@ private let website = URL(string: "https://trackpadrotator.lazycatlabs.com/")!
 extension MainPage {
     /// Version, update check, What's New, and the feedback links.
     struct AboutSection: View {
-        @State private var updates = UpdateChecker()
+        @Environment(UpdateChecker.self) private var updates
         @State private var showWhatsNew = false
 
         var body: some View {
@@ -34,7 +34,7 @@ extension MainPage {
             .frame(maxWidth: .infinity, alignment: .leading)
             .task { await updates.check() }
             .sheet(isPresented: $showWhatsNew) {
-                WhatsNewPage(updates: updates)
+                WhatsNewPage()
             }
         }
 
@@ -44,8 +44,7 @@ extension MainPage {
                     Label("Version \(latest.version) is available", systemImage: "arrow.down.circle.fill")
                         .foregroundStyle(.blue)
                     Spacer()
-                    Link(destination: latest.html_url) { Label("Download", systemImage: "arrow.down.circle") }
-                        .accessibilityIdentifier("about.download")
+                    UpdateButton(release: latest, id: "about.update")
                 } else {
                     Group {
                         switch updates.state {

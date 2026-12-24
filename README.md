@@ -67,6 +67,8 @@ brew install --cask lazycatlabs/tap/trackpad-rotator
 
 Trackpad Rotator is signed with Developer ID and notarized by Apple, so it opens like any other app.
 
+**Updating:** open the settings window's **About** tab and click **Update & Relaunch**. The app downloads the new version, checks its signature, replaces itself and reopens. (Versions up to 1.6.0 open the download page instead.)
+
 > [!NOTE]
 > **Upgrading from 1.3.0 or earlier.** 1.4.0 has a new bundle identifier. Your settings carry over, but macOS treats
 > it as a new app: grant **Accessibility** and **Input Monitoring** again, and remove the old *Trackpad Rotator* entries
@@ -83,7 +85,7 @@ When the app runs from `/Applications` for the first time, it turns on **Launch 
 open TrackpadRotator.xcodeproj
 ```
 
-Choose the **TrackpadRotator** scheme and press **⌘R**. To install, use **Product → Archive → Distribute App → Copy App**, and put the app in `/Applications`.
+Choose the **TrackpadRotator** scheme and press **⌘R**. To install, use **Product → Archive → Distribute App → Copy App**, and put the app in `/Applications`. ⌘R runs a Debug build, which has its own bundle identifier and can't update itself; use the **Download** link there.
 
 **Or from the command line** (no Xcode project needed)
 
@@ -175,7 +177,7 @@ macOS ties permissions to the code signature. Rebuild with the same signing iden
 <details>
 <summary><b>Does it collect any data?</b></summary>
 
-No. There's no network access, no analytics and no accounts. Finger data is only used in memory to remap events.
+No. There are no analytics and no accounts. The app only contacts GitHub, to check for updates and download the ones you install. Finger data is only used in memory to remap events.
 
 </details>
 

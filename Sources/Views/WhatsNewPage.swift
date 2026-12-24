@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The What's New sheet: release notes for this version, and for the update when there is one.
 struct WhatsNewPage: View {
-    let updates: UpdateChecker
+    @Environment(UpdateChecker.self) private var updates
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -26,8 +26,7 @@ struct WhatsNewPage: View {
             }
             HStack {
                 if updates.updateAvailable, let latest = updates.latest {
-                    Link(destination: latest.html_url) { Label("Download v\(latest.version)", systemImage: "arrow.down.circle") }
-                        .accessibilityIdentifier("whatsNew.download")
+                    UpdateButton(release: latest, id: "whatsNew.update")
                 }
                 Spacer()
                 Button("Close", systemImage: "xmark") { dismiss() }
