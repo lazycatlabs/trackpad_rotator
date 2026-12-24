@@ -33,7 +33,7 @@ struct EdgeSliderSection: View {
                 .toggleStyle(.checkbox)
                 .disabled(!settings.config.hasEdgeSliders)
                 .accessibilityIdentifier("edgeSliders.only")
-            Text("Slide one finger along an edge: up or right for more or next; down or left for the opposite. Edges are as you see them, after the orientation you picked.")
+            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. Edges are as you see them, after the orientation you picked.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -72,6 +72,7 @@ private extension EdgeAction {
         case .tracks: "Previous / next track"
         case .zoom: "Zoom"
         case .tabs: "Switch tabs"
+        case .undo: "Undo / redo"
         }
     }
 }

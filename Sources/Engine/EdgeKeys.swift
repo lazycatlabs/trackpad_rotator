@@ -22,6 +22,7 @@ enum EdgeKeys {
                 press(more ? keyCode(for: "+") ?? keyCode(for: "=") ?? kVK_ANSI_Equal
                            : keyCode(for: "-") ?? kVK_ANSI_Minus, .maskCommand)
             case .tabs: press(kVK_Tab, more ? .maskControl : [.maskControl, .maskShift])
+            case .undo: press(keyCode(for: "z") ?? kVK_ANSI_Z, more ? [.maskCommand, .maskShift] : .maskCommand)
             }
             // A tick on Force Touch trackpads, so each step can be felt.
             if haptic { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
