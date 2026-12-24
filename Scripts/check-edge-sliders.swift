@@ -53,6 +53,12 @@ enum EdgeSliderCheck {
 
         let saved = EdgeActions(top: .init(action: .volume))
         precondition(try! JSONDecoder().decode(EdgeActions.self, from: JSONEncoder().encode(saved)) == saved)
+
+        var c = EngineConfig()
+        c.edgeSlidersOnly = true
+        precondition(c.remaps, "sliders only is ignored while no trackpad has sliders")
+        c.edgeSlidersExternal = true
+        precondition(!c.remaps)
         print("Edge sliders OK")
     }
 }

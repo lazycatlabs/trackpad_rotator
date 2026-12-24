@@ -18,7 +18,7 @@ final class DockSwipeRewriter {
         let cfg = SettingsRepository.engine.get()
 
         if phase == 1 { // began
-            transforming = cfg.enabled && cfg.dockSwipes && !cfg.transform.isIdentity
+            transforming = cfg.remaps && cfg.dockSwipes && !cfg.transform.isIdentity
                 && TouchMonitor.shared.isTargetActive(cfg.target, within: 0.5)
             log.debug("dock swipe began: motion=\(motion, privacy: .public) fingers=\(event.getIntegerValueField(Field.fingers), privacy: .public) transforming=\(self.transforming, privacy: .public) hid=\(AttachedHIDEvent.dockSwipeDescription(of: event), privacy: .public)")
         }

@@ -20,5 +20,6 @@ struct ApplySection: View {
                 .accessibilityIdentifier("apply.dockSwipes")
         }
         .toggleStyle(.checkbox)
+        .disabled(settings.config.edgeSlidersOnlyActive)
     }
 }

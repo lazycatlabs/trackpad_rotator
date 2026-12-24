@@ -215,7 +215,7 @@ final class EventTapController {
 
         let cfg = SettingsRepository.engine.get()
         stats.seen += 1
-        guard cfg.enabled, cfg.applyToPointer, !cfg.transform.isIdentity else {
+        guard cfg.remaps, cfg.applyToPointer, !cfg.transform.isIdentity else {
             stats.skippedConfig += 1
             handBack(event, dx: dx, dy: dy)
             return
@@ -336,7 +336,7 @@ final class EventTapController {
     /// Returns false when the event should be dropped.
     private func handleScroll(_ event: CGEvent) -> Bool {
         let cfg = SettingsRepository.engine.get()
-        guard cfg.enabled, !cfg.transform.isIdentity else {
+        guard cfg.remaps, !cfg.transform.isIdentity else {
             scrollTransforming = false
             scrollSuppressed = false
             return true
@@ -438,7 +438,7 @@ final class EventTapController {
     /// Swipe between pages follows those too, so turn them into your frame.
     private func handleTouches(_ event: CGEvent) {
         let cfg = SettingsRepository.engine.get()
-        guard cfg.enabled, cfg.swipeNavigation, !cfg.transform.isIdentity,
+        guard cfg.remaps, cfg.swipeNavigation, !cfg.transform.isIdentity,
               TouchMonitor.shared.isTargetActive(cfg.target) else { return }
         AttachedHIDEvent.rewriteTouches(of: event, cfg.transform)
     }
@@ -477,7 +477,7 @@ final class EventTapController {
         // new gesture here rather than keep the previous one's direction.
         if event.getIntegerValueField(gesturePhaseField) == 1 {
             let cfg = SettingsRepository.engine.get()
-            let rotated = cfg.enabled && !cfg.transform.isIdentity
+            let rotated = cfg.remaps && !cfg.transform.isIdentity
             scrollSuppressed = rotated && TouchMonitor.shared.isEdgeSwipeActive(cfg.target)
             scrollTransforming = rotated && cfg.applyToScroll && TouchMonitor.shared.isTargetActive(cfg.target)
             scrollVector = nil

@@ -97,7 +97,7 @@ final class TouchMonitor: Sendable {
         }
         let now = CFAbsoluteTimeGetCurrent()
         let cfg = SettingsRepository.engine.get()
-        let edgeSwipeOn = cfg.enabled && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
+        let edgeSwipeOn = cfg.remaps && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
         let (openNotificationCenter, slide, landed) = devices.mutate { map -> (Bool, (EdgeSetting, Int)?, Bool) in
             guard var d = map[index] else { return (false, nil, false) }
             d.touches = points
@@ -141,7 +141,7 @@ final class TouchMonitor: Sendable {
             map[index] = d
             return (fired, slide, landed)
         }
-        if landed, cfg.enabled, cfg.applyToPointer, !cfg.transform.isIdentity {
+        if landed, cfg.remaps, cfg.applyToPointer, !cfg.transform.isIdentity {
             DispatchQueue.main.async { MainActor.assumeIsolated { EventTapController.shared.fingerDown() } }
         }
         if openNotificationCenter {

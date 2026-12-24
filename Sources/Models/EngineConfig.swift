@@ -105,6 +105,8 @@ struct EngineConfig: Equatable {
     var edgeSlidersBuiltIn = false
     var edgeSlidersExternal = false
     var edgeActions = EdgeActions()
+    /// Leave everything but the edge sliders to macOS. Read `edgeSlidersOnlyActive` or `remaps` instead.
+    var edgeSlidersOnly = false
     /// A haptic tick on each step, on trackpads that have Force Touch.
     var edgeSliderHaptics = true
     var target: DeviceTarget = .externalTrackpads
@@ -113,4 +115,8 @@ struct EngineConfig: Equatable {
     var scrollSpeed = 1.0
 
     var hasEdgeSliders: Bool { edgeSlidersBuiltIn || edgeSlidersExternal }
+    /// Ignored while no trackpad has edge sliders, or the app would silently do nothing.
+    var edgeSlidersOnlyActive: Bool { edgeSlidersOnly && hasEdgeSliders }
+    /// Whether pointer, scroll and swipes are remapped at all.
+    var remaps: Bool { enabled && !edgeSlidersOnlyActive }
 }

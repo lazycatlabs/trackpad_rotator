@@ -124,6 +124,20 @@ final class SettingsWindowTests: XCTestCase {
         snapshot("edge-actions")
     }
 
+    func testOnlyEdgeSlidersTurnsOffRemapping() {
+        openSettings()
+        show("Gestures")
+        XCTAssertFalse(element("edgeSliders.only").isEnabled, "needs a trackpad with edge sliders")
+        element("edgeSliders.external").click()
+        element("edgeSliders.only").click()
+        expect("edgeSliders.only", on: true)
+        XCTAssertFalse(element("apply.pointer").isEnabled)
+        snapshot("edge-sliders-only")
+        element("edgeSliders.external").click() // no sliders left, so remapping is back
+        expect("edgeSliders.external", on: false)
+        XCTAssertTrue(element("apply.pointer").isEnabled)
+    }
+
     func testSpeedButtonsStepByHundredths() {
         openSettings()
         show("Orientation")
