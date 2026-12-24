@@ -56,6 +56,8 @@ final class UpdateChecker {
             self.current = try await current
             state = .upToDate
         } catch {
+            // Leaving About cancels its check; opening it again starts a new one, whose state this must not overwrite.
+            guard !Task.isCancelled else { return }
             state = .failed
         }
     }
