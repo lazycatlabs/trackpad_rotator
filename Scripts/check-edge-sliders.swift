@@ -51,11 +51,11 @@ enum EdgeSliderCheck {
             expect("top is off by default", slide((-0.3, -0.49), (0.3, -0.49), t, EdgeActions()), nil, 0)
         }
 
-        // The same slide takes more steps when fine.
-        func steps(fine: Bool) -> Int {
-            slide((-0.49, 0.45), (-0.49, -0.45), AxisTransform(), all, fine: fine).1
+        // The same slide takes fewer steps where each one needs more travel, and more when fine.
+        func steps(_ action: EdgeAction, fine: Bool = false) -> Int {
+            slide((-0.49, 0.45), (-0.49, -0.45), AxisTransform(), EdgeActions(left: .init(action: action)), fine: fine).1
         }
-        precondition(steps(fine: true) > steps(fine: false) && steps(fine: false) >= 1)
+        precondition(steps(.volume, fine: true) > steps(.volume) && steps(.volume) > steps(.tracks) && steps(.tracks) >= 1)
 
         let saved = EdgeActions(top: .init(action: .volume))
         precondition(try! JSONDecoder().decode(EdgeActions.self, from: JSONEncoder().encode(saved)) == saved)
