@@ -52,8 +52,9 @@ final class UpdateChecker {
             async let latest = fetch("latest")
             async let current = fetch("tags/v\(appVersion)")
             let newest = try await latest.flatMap { $0.isStable ? $0 : nil }
-            // A withdrawn release isn't offered any more, but an update already started keeps its controls.
-            if newest != nil || install == .idle { self.latest = newest }
+            // When a release is withdrawn GitHub reports the one before it, or none. It isn't offered any more then,
+            // but an update already started keeps its release, and with it the progress and retry controls.
+            if install == .idle || newest?.isNewer(than: appVersion) == true { self.latest = newest }
             self.current = try await current
             state = .upToDate
         } catch {
