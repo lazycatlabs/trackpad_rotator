@@ -6,8 +6,12 @@ import Foundation
 enum UpdateCheck {
     static let id = "com.lazycatlabs.trackpadrotator"
 
-    static func fails(_ label: String, _ body: @Sendable () async throws -> Void) async {
-        do { try await body() } catch { return print("ok: \(label) (\(error))") }
+    /// Passes only for `expected`, so a failed download can't pose as a rejection.
+    static func fails(_ label: String, with expected: UpdateInstaller.Failure, _ body: @Sendable () async throws -> Void) async {
+        do { try await body() } catch {
+            guard error as? UpdateInstaller.Failure == expected else { fatalError("\(label): expected \(expected), got \(error)") }
+            return print("ok: \(label) (\(error))")
+        }
         fatalError("should have failed: \(label)")
     }
 
@@ -21,10 +25,10 @@ enum UpdateCheck {
         let api = URL(string: "https://api.github.com/repos/lazycatlabs/trackpad_rotator/releases/latest")!
         let latest = try JSONDecoder().decode(Release.self, from: try await URLSession.shared.data(from: api).0)
 
-        await fails("another bundle identifier, as in Debug builds") {
+        await fails("another bundle identifier, as in Debug builds", with: .untrusted) {
             try await UpdateInstaller.install(latest, replacing: app, identifier: id + ".debug")
         }
-        await fails("an older build under a newer tag") {
+        await fails("an older build under a newer tag", with: .wrongVersion) {
             let zip = Release.Asset(name: "TrackpadRotator-99.0.0.zip", browser_download_url: latest.zip!.browser_download_url)
             let fake = Release(tag_name: "v99.0.0", body: nil, html_url: latest.html_url, assets: [zip])
             try await UpdateInstaller.install(fake, replacing: app, identifier: id)
@@ -37,6 +41,6 @@ enum UpdateCheck {
         print("ok: installed \(latest.version)")
 
         try Data("x".utf8).write(to: app.appending(path: "Contents/Resources/extra"))
-        await fails("a tampered app") { try UpdateInstaller.verify(app, identifier: id) }
+        await fails("a tampered app", with: .untrusted) { try UpdateInstaller.verify(app, identifier: id) }
     }
 }
