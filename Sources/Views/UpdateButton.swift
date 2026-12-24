@@ -18,6 +18,8 @@ struct UpdateButton: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("\(id).progress")
+        case .installed:
+            button("Relaunch to Finish")
         case .failed:
             HStack(spacing: Spacing.md) {
                 Text("Update failed").foregroundStyle(.secondary)

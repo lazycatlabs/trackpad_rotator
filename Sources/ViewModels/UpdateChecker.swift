@@ -35,7 +35,8 @@ struct Release: Decodable {
 final class UpdateChecker {
     enum State: Equatable { case idle, checking, upToDate, failed }
 
-    enum Install: Equatable { case idle, installing, failed }
+    /// `installed`: the new version is in place, but this process is still the old one.
+    enum Install: Equatable { case idle, installing, installed, failed }
 
     private(set) var state = State.idle
     private(set) var install = Install.idle
@@ -62,17 +63,20 @@ final class UpdateChecker {
         }
     }
 
-    /// Downloads and installs the latest release, then relaunches into it.
+    /// Downloads and installs the latest release, then relaunches into it. Once installed, only relaunches.
     func installLatest() async {
         guard install != .installing, updateAvailable, let latest else { return }
-        install = .installing
         do {
-            try await UpdateInstaller.install(latest, replacing: Bundle.main.bundleURL,
-                                              identifier: Bundle.main.bundleIdentifier ?? "")
+            if install != .installed {
+                install = .installing
+                try await UpdateInstaller.install(latest, replacing: Bundle.main.bundleURL,
+                                                  identifier: Bundle.main.bundleIdentifier ?? "")
+                install = .installed
+            }
             try UpdateInstaller.relaunch()
         } catch {
             log.error("Update to \(latest.version, privacy: .public) failed: \(error, privacy: .public)")
-            install = .failed
+            if install == .installing { install = .failed }
         }
     }
 
