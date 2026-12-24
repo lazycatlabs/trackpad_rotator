@@ -67,6 +67,8 @@ brew install --cask lazycatlabs/tap/trackpad-rotator
 
 Trackpad Rotator is signed with Developer ID and notarized by Apple, so it opens like any other app.
 
+**Updating:** open the settings window's **About** tab and click **Update & Relaunch**. The app downloads the new version, checks its signature, replaces itself and reopens. (Versions up to 1.6.0 open the download page instead.)
+
 > [!NOTE]
 > **Upgrading from 1.3.0 or earlier.** 1.4.0 has a new bundle identifier. Your settings carry over, but macOS treats
 > it as a new app: grant **Accessibility** and **Input Monitoring** again, and remove the old *Trackpad Rotator* entries

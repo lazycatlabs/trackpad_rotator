@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+import os
+
+private let log = Logger(subsystem: "com.lazycatlabs.trackpadrotator", category: "update")
 
 let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
 
@@ -32,7 +35,10 @@ struct Release: Decodable {
 final class UpdateChecker {
     enum State: Equatable { case idle, checking, upToDate, failed }
 
+    enum Install: Equatable { case idle, installing, failed }
+
     private(set) var state = State.idle
+    private(set) var install = Install.idle
     private(set) var latest: Release?
     private(set) var current: Release?
 
@@ -49,6 +55,20 @@ final class UpdateChecker {
             state = .upToDate
         } catch {
             state = .failed
+        }
+    }
+
+    /// Downloads and installs the latest release, then relaunches into it.
+    func installLatest() async {
+        guard install != .installing, updateAvailable, let latest else { return }
+        install = .installing
+        do {
+            try await UpdateInstaller.install(latest, replacing: Bundle.main.bundleURL,
+                                              identifier: Bundle.main.bundleIdentifier ?? "")
+            try UpdateInstaller.relaunch()
+        } catch {
+            log.error("Update to \(latest.version, privacy: .public) failed: \(error, privacy: .public)")
+            install = .failed
         }
     }
 

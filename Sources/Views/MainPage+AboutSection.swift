@@ -44,8 +44,7 @@ extension MainPage {
                     Label("Version \(latest.version) is available", systemImage: "arrow.down.circle.fill")
                         .foregroundStyle(.blue)
                     Spacer()
-                    Link(destination: latest.html_url) { Label("Download", systemImage: "arrow.down.circle") }
-                        .accessibilityIdentifier("about.download")
+                    UpdateButton(release: latest, id: "about.update")
                 } else {
                     Group {
                         switch updates.state {

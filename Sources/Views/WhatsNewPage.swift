@@ -26,8 +26,7 @@ struct WhatsNewPage: View {
             }
             HStack {
                 if updates.updateAvailable, let latest = updates.latest {
-                    Link(destination: latest.html_url) { Label("Download v\(latest.version)", systemImage: "arrow.down.circle") }
-                        .accessibilityIdentifier("whatsNew.download")
+                    UpdateButton(release: latest, id: "whatsNew.update")
                 }
                 Spacer()
                 Button("Close", systemImage: "xmark") { dismiss() }
