@@ -270,6 +270,7 @@ final class EventTapController {
         let pending = prevLocation.map { (x: Double(base.x - $0.x), y: Double(base.y - $0.y)) } ?? unseenWarp
         lastTarget = nil
         prevLocation = nil
+        moveStart = nil // not ours any more: a slide mustn't put the cursor back there
         unseenWarp = (0, 0)
         guard detached else { return }
         // While detached the hardware didn't move the cursor, so apply this delta ourselves.
