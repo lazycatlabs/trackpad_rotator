@@ -9,6 +9,15 @@ struct Release: Decodable {
     let tag_name: String
     let body: String?
     let html_url: URL
+    let assets: [Asset]
+
+    struct Asset: Decodable {
+        let name: String
+        let browser_download_url: URL
+    }
+
+    /// The zipped app `Scripts/release.sh` builds; the in-app update installs this one.
+    var zip: Asset? { assets.first { $0.name == "TrackpadRotator-\(version).zip" } }
 
     var version: String { String(tag_name.dropFirst()) }
     /// Only `vX.Y.Z` tags count; `v2.0.0-beta` and the like are never offered.

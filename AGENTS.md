@@ -28,7 +28,7 @@ Sources/
   DesignSystem/      Spacing, Radius, Opacity, Metrics.<Area>
   Engine/            Event tap, multitouch (MTBridge.c/.h), HID, dock and edge swipes
   Models/            EngineConfig, AxisTransform, Rotation, DeviceTarget
-  Repositories/      Settings (UserDefaults), permissions, trackpad
+  Repositories/      Settings (UserDefaults), permissions, trackpad, update installer
   ViewModels/        StatusViewModel, SettingsViewModel, UpdateChecker
   Views/             Pages, sections, items (see §4)
 UITests/             XCUITest E2E tests (outside Sources so build.sh skips them)
@@ -56,6 +56,12 @@ Edge slider logic (no trackpad needed, doesn't touch the mouse):
 
 ```bash
 ./Scripts/check-edge-sliders.sh
+```
+
+In-app update (downloads the latest release and installs it over a throwaway app; needs the network):
+
+```bash
+./Scripts/check-update.sh
 ```
 
 Always test with a Debug build. Its `.debug` bundle id keeps it separate from the copy installed in `/Applications`, so
@@ -107,5 +113,6 @@ Shared components that aren't a page, section or item (`StatusBanner`) keep thei
 - Don't push unless asked.
 - Releases: bump `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist` in a `chore: release X.Y.Z`
   commit. The About section reads What's New from the GitHub release tagged `vX.Y.Z`, so the
-  release notes are what users see. `Scripts/release.sh` builds the notarized DMG and zip to attach (setup is at
+  release notes are what users see. The in-app update installs that release's `TrackpadRotator-X.Y.Z.zip`, so always
+  attach the zip under that name. `Scripts/release.sh` builds the notarized DMG and zip to attach (setup is at
   the top of the script).
