@@ -177,7 +177,7 @@ macOS ties permissions to the code signature. Rebuild with the same signing iden
 <details>
 <summary><b>Does it collect any data?</b></summary>
 
-No. There's no network access, no analytics and no accounts. Finger data is only used in memory to remap events.
+No. There are no analytics and no accounts. The app only contacts GitHub, to check for updates and download the ones you install. Finger data is only used in memory to remap events.
 
 </details>
 
