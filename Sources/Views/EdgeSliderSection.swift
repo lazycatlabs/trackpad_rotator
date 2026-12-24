@@ -70,6 +70,7 @@ private extension EdgeAction {
         case .volume: "Volume"
         case .keyboardBrightness: "Keyboard brightness"
         case .tracks: "Previous / next track"
+        case .zoom: "Zoom"
         }
     }
 }

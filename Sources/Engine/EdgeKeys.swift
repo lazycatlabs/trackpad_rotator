@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 /// Presses the key for each step of an edge slider, as the keyboard would.
 @MainActor
@@ -16,9 +17,21 @@ enum EdgeKeys {
             case .brightness: pressMedia(more ? brightnessUp : brightnessDown, fine: fine)
             case .keyboardBrightness: pressMedia(more ? illuminationUp : illuminationDown, fine: fine)
             case .tracks: pressMedia(more ? next : previous, fine: false)
+            case .zoom:
+                // "+" has its own key on some layouts; on the others ⌘= is what zooms in.
+                press(more ? keyCode(for: "+") ?? keyCode(for: "=") ?? kVK_ANSI_Equal
+                           : keyCode(for: "-") ?? kVK_ANSI_Minus, .maskCommand)
             }
             // A tick on Force Touch trackpads, so each step can be felt.
             if haptic { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+        }
+    }
+
+    private static func press(_ key: Int, _ flags: CGEventFlags) {
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: down)
+            event?.flags = flags
+            event?.post(tap: .cghidEventTap)
         }
     }
 
@@ -31,6 +44,25 @@ enum EdgeKeys {
                                            timestamp: 0, windowNumber: 0, context: nil,
                                            subtype: 8, data1: (key << 16) | (state << 8), data2: -1)
             event?.cgEvent?.post(tap: .cghidEventTap)
+        }
+    }
+
+    /// The key that types `character` on the current layout without modifiers: Z isn't where US
+    /// keyboards have it on a German one. Nil when no key does, e.g. on a Cyrillic layout, where
+    /// macOS matches ⌘ shortcuts by the US position.
+    static func keyCode(for character: Character) -> Int? {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        let data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
+        return data.withUnsafeBytes { bytes in
+            guard let layout = bytes.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return nil }
+            return (0..<kVK_ANSI_KeypadDecimal).first { code in // stops short of the keypad
+                var dead: UInt32 = 0, length = 0
+                var chars = [UniChar](repeating: 0, count: 4)
+                let status = UCKeyTranslate(layout, UInt16(code), UInt16(kUCKeyActionDown), 0, UInt32(LMGetKbdType()),
+                                            OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, chars.count, &length, &chars)
+                return status == noErr && String(utf16CodeUnits: chars, count: length) == String(character)
+            }
         }
     }
 }
