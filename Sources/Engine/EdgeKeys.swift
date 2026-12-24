@@ -5,6 +5,7 @@ import AppKit
 enum EdgeKeys {
     // NX_KEYTYPE_* from IOKit's ev_keymap.h.
     private static let soundUp = 0, soundDown = 1, brightnessUp = 2, brightnessDown = 3
+    private static let illuminationUp = 21, illuminationDown = 22
 
     static func perform(_ setting: EdgeSetting, steps: Int, fine: Bool, haptic: Bool) {
         let more = steps > 0
@@ -13,6 +14,7 @@ enum EdgeKeys {
             case .off: return
             case .volume: pressMedia(more ? soundUp : soundDown, fine: fine)
             case .brightness: pressMedia(more ? brightnessUp : brightnessDown, fine: fine)
+            case .keyboardBrightness: pressMedia(more ? illuminationUp : illuminationDown, fine: fine)
             }
             // A tick on Force Touch trackpads, so each step can be felt.
             if haptic { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }

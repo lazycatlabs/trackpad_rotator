@@ -68,6 +68,7 @@ private extension EdgeAction {
         case .off: "Off"
         case .brightness: "Brightness"
         case .volume: "Volume"
+        case .keyboardBrightness: "Keyboard brightness"
         }
     }
 }
