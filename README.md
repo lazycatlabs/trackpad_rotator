@@ -85,7 +85,7 @@ When the app runs from `/Applications` for the first time, it turns on **Launch 
 open TrackpadRotator.xcodeproj
 ```
 
-Choose the **TrackpadRotator** scheme and press **⌘R**. To install, use **Product → Archive → Distribute App → Copy App**, and put the app in `/Applications`.
+Choose the **TrackpadRotator** scheme and press **⌘R**. To install, use **Product → Archive → Distribute App → Copy App**, and put the app in `/Applications`. ⌘R runs a Debug build, which has its own bundle identifier and can't update itself; use the **Download** link there.
 
 **Or from the command line** (no Xcode project needed)
 
