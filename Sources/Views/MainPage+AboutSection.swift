@@ -7,6 +7,7 @@ extension MainPage {
     /// Version, update check, What's New, and the feedback links.
     struct AboutSection: View {
         @Environment(UpdateChecker.self) private var updates
+        @Environment(\.openWindow) private var openWindow
         @State private var showWhatsNew = false
 
         var body: some View {
@@ -14,6 +15,9 @@ extension MainPage {
                 HStack {
                     Text("Trackpad Rotator v\(appVersion)").font(.callout)
                     Spacer()
+                    Button("Tutorial", systemImage: "graduationcap") { openWindow(id: "tutorial") }
+                        .controlSize(.small)
+                        .accessibilityIdentifier("about.tutorial")
                     Button("What's New", systemImage: "sparkles") { showWhatsNew = true }
                         .controlSize(.small)
                         .accessibilityIdentifier("about.whatsNew")

@@ -54,6 +54,12 @@ enum Metrics {
         static let size = CGSize(width: 460, height: 420)
     }
 
+    enum Tutorial {
+        /// Every step gets this size, so moving between steps never resizes the window.
+        static let size = CGSize(width: 580, height: 620)
+        static let appIcon: CGFloat = 96
+    }
+
     enum Speed {
         static let range = 0.25...3.0
         /// Values snap to this; the slider itself is continuous so it doesn't draw a tick per step.

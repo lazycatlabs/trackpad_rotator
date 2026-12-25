@@ -1,30 +1,28 @@
 import SwiftUI
 
-extension MainPage {
-    /// The live touch preview: the raw pad next to the pad after the user's orientation.
-    struct TouchPreviewSection: View {
-        @Environment(StatusViewModel.self) private var status
-        var transform: AxisTransform
-        var target: DeviceTarget
+/// The live touch preview: the raw pad next to the pad after the user's orientation.
+struct TouchPreviewSection: View {
+    @Environment(StatusViewModel.self) private var status
+    var transform: AxisTransform
+    var target: DeviceTarget
 
-        var body: some View {
-            TimelineView(.animation(minimumInterval: 1 / Metrics.Pad.frameRate)) { _ in
-                let device = pickDevice()
-                HStack(spacing: Spacing.xxl) {
-                    PadCanvas(title: "Raw (trackpad's view)", device: device, transform: AxisTransform())
-                    Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                    PadCanvas(title: "Mapped (your view)", device: device, transform: transform)
-                }
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / Metrics.Pad.frameRate)) { _ in
+            let device = pickDevice()
+            HStack(spacing: Spacing.xxl) {
+                PadCanvas(title: "Raw (trackpad's view)", device: device, transform: AxisTransform())
+                Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                PadCanvas(title: "Mapped (your view)", device: device, transform: transform)
             }
         }
+    }
 
-        /// Prefer the device being touched right now, then any targeted trackpad.
-        private func pickDevice() -> DeviceSnapshot? {
-            let all = status.liveDevices()
-            return all.filter { $0.isTrackpad }.max { $0.lastTouch < $1.lastTouch }
-                ?? all.first { $0.matches(target) }
-                ?? all.first
-        }
+    /// Prefer the device being touched right now, then any targeted trackpad.
+    private func pickDevice() -> DeviceSnapshot? {
+        let all = status.liveDevices()
+        return all.filter { $0.isTrackpad }.max { $0.lastTouch < $1.lastTouch }
+            ?? all.first { $0.matches(target) }
+            ?? all.first
     }
 }
 

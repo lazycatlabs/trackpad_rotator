@@ -101,7 +101,7 @@ cp -R "build/Trackpad Rotator.app" /Applications/
 
 ## Permissions
 
-Trackpad Rotator needs two permissions. Grant them on first launch:
+Trackpad Rotator needs two permissions. The tutorial that opens on first launch walks you through them (reopen it any time from the settings window's **About** tab):
 
 | Permission | Why |
 | --- | --- |

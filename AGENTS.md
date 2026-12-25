@@ -24,7 +24,7 @@ scroll and swipes.
 
 ```
 Sources/
-  App.swift          @main: MenuBarExtra (MenuBarPage) and the main window (MainPage)
+  App.swift          @main: MenuBarExtra (MenuBarPage) and the main and tutorial windows (MainPage, TutorialPage)
   DesignSystem/      Spacing, Radius, Opacity, Metrics.<Area>
   Engine/            Event tap, multitouch (MTBridge.c/.h), HID, dock and edge swipes
   Models/            EngineConfig, AxisTransform, Rotation, DeviceTarget
@@ -68,7 +68,8 @@ Always test with a Debug build. Its `.debug` bundle id keeps it separate from th
 tests never quit it or touch its settings and permissions. Don't test with `./build.sh` or Release: both use the real id.
 
 The tests launch the app with `-uiTesting`, which uses a throwaway settings store and skips permission prompts
-(`isUITesting` in `SettingsRepository.swift`). They find controls by `accessibilityIdentifier`, so keep those stable
+(`isUITesting` in `SettingsRepository.swift`). Add `-firstLaunch` to start as a new install, which opens the tutorial,
+or `-keepSettings` to keep what the previous launch saved. They find controls by `accessibilityIdentifier`, so keep those stable
 and add a test when you add a pane or control. Still run the app and look at a UI change in light and dark mode.
 
 ## 4. UI conventions
@@ -100,7 +101,7 @@ and add a test when you add a pane or control. Still run the app and look at a U
 For every piece of a page the decision is the same:
 
 - **Reusable** (used by more than one page, or plausibly will be): an `internal` struct in its own file in `Views/`.
-  `OrientationSection`, `ApplySection`, `SpeedSection` and `PermissionsSection` are shared by both pages.
+  `OrientationSection`, `ApplySection`, `SpeedSection`, `PermissionsSection` and `TouchPreviewSection` are shared.
 - **Used only by one page**: nest it, `extension MainPage { struct AboutSection: View { … } }` in
   `MainPage+AboutSection.swift`, used as `AboutSection` inside the page. A piece of a few lines can stay a `private`
   struct in the page's own file (`PadCanvas`, `SpeedSlider`, `ReleaseNotesSection`).

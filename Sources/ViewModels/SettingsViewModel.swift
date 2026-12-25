@@ -27,6 +27,9 @@ final class SettingsViewModel {
         launchAtLogin = repository.launchAtLogin
     }
 
+    var needsTutorial: Bool { repository.needsTutorial }
+    func markTutorialSeen() { repository.markTutorialSeen() }
+
     func resetAxes() {
         config.transform = AxisTransform(rotation: config.transform.rotation)
     }
