@@ -24,7 +24,7 @@ scroll and swipes.
 
 ```
 Sources/
-  App.swift          @main: MenuBarExtra (MenuBarPage) and the main window (MainPage)
+  App.swift          @main: MenuBarExtra (MenuBarPage) and the main and tutorial windows (MainPage, TutorialPage)
   DesignSystem/      Spacing, Radius, Opacity, Metrics.<Area>
   Engine/            Event tap, multitouch (MTBridge.c/.h), HID, dock and edge swipes
   Models/            EngineConfig, AxisTransform, Rotation, DeviceTarget

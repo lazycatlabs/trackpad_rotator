@@ -16,14 +16,36 @@ final class SettingsRepository {
     private init() {
         guard isUITesting else {
             defaults = .standard
+            migrateFromOldIdentifier()
+            decideTutorial()
             return
         }
         // UI tests get their own store, wiped on every launch, starting with remapping off.
+        // `-firstLaunch` starts it as a new install, `-keepSettings` keeps what the last launch saved.
+        let arguments = ProcessInfo.processInfo.arguments
         let suite = "com.lazycatlabs.trackpadrotator.uitests"
         defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
+        if !arguments.contains("-keepSettings") { defaults.removePersistentDomain(forName: suite) }
+        if arguments.contains("-firstLaunch") { decideTutorial() }
         defaults.set(false, forKey: "enabled")
+        decideTutorial()
     }
+
+    // MARK: Tutorial
+
+    /// True from a new install's first launch until the tutorial is finished or closed.
+    var needsTutorial: Bool { !defaults.bool(forKey: "tutorialSeen") }
+
+    func markTutorialSeen() { defaults.set(true, forKey: "tutorialSeen") }
+
+    /// Decided once, before anything else is saved: people upgrading from a version without the tutorial don't get it.
+    private func decideTutorial() {
+        guard defaults.object(forKey: "tutorialSeen") == nil else { return }
+        let upgrading = ["enabled", "launchAtLoginDefaultApplied"].contains { defaults.object(forKey: $0) != nil }
+        defaults.set(upgrading, forKey: "tutorialSeen")
+    }
+
+    // MARK: Settings
 
     /// Copies settings saved under an earlier bundle identifier, once, so upgrading keeps them.
     /// Privacy grants (Accessibility, Input Monitoring) belong to the old identifier and can't be carried over.
@@ -38,7 +60,6 @@ final class SettingsRepository {
     }
 
     func load() -> EngineConfig {
-        migrateFromOldIdentifier()
         var c = EngineConfig()
         let d = defaults
         if d.object(forKey: "enabled") != nil { c.enabled = d.bool(forKey: "enabled") }

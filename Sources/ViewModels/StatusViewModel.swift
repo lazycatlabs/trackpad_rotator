@@ -19,9 +19,11 @@ final class StatusViewModel {
         self.permissions = permissions
         self.trackpad = trackpad
 
-        accessibilityGranted = isUITesting ? permissions.accessibilityGranted : permissions.promptAccessibility()
+        // On a new install the tutorial explains the permissions first, and its buttons ask for them.
+        let prompts = !isUITesting && !SettingsRepository.shared.needsTutorial
+        accessibilityGranted = prompts ? permissions.promptAccessibility() : permissions.accessibilityGranted
         inputMonitoringGranted = permissions.inputMonitoringGranted
-        if !inputMonitoringGranted, !isUITesting { permissions.promptInputMonitoring() }
+        if !inputMonitoringGranted, prompts { permissions.promptInputMonitoring() }
 
         trackpad.startMonitoring()
         multitouchAvailable = trackpad.multitouchAvailable
