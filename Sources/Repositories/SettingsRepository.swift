@@ -41,8 +41,12 @@ final class SettingsRepository {
     /// Decided once, before anything else is saved: people upgrading from a version without the tutorial don't get it.
     private func decideTutorial() {
         guard defaults.object(forKey: "tutorialSeen") == nil else { return }
-        let upgrading = ["enabled", "launchAtLoginDefaultApplied"].contains { defaults.object(forKey: $0) != nil }
-        defaults.set(upgrading, forKey: "tutorialSeen")
+        let hasSettings = ["enabled", "launchAtLoginDefaultApplied"].contains { defaults.object(forKey: $0) != nil }
+        // Earlier versions saved nothing outside /Applications until a setting changed, but a granted permission
+        // still shows the app was used. UI tests skip this: it depends on the Mac they run on.
+        let permissions = PermissionsRepository.shared
+        let hasPermission = !isUITesting && (permissions.accessibilityGranted || permissions.inputMonitoringGranted)
+        defaults.set(hasSettings || hasPermission, forKey: "tutorialSeen")
     }
 
     // MARK: Settings
