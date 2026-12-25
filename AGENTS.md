@@ -68,7 +68,8 @@ Always test with a Debug build. Its `.debug` bundle id keeps it separate from th
 tests never quit it or touch its settings and permissions. Don't test with `./build.sh` or Release: both use the real id.
 
 The tests launch the app with `-uiTesting`, which uses a throwaway settings store and skips permission prompts
-(`isUITesting` in `SettingsRepository.swift`). They find controls by `accessibilityIdentifier`, so keep those stable
+(`isUITesting` in `SettingsRepository.swift`). Add `-firstLaunch` to start as a new install, which opens the tutorial,
+or `-keepSettings` to keep what the previous launch saved. They find controls by `accessibilityIdentifier`, so keep those stable
 and add a test when you add a pane or control. Still run the app and look at a UI change in light and dark mode.
 
 ## 4. UI conventions
