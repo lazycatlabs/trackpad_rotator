@@ -89,7 +89,7 @@ final class TutorialTests: XCTestCase {
         XCTAssertFalse(element("tutorial.title").exists)
     }
 
-    /// Granting Input Monitoring makes macOS quit and reopen the app halfway through.
+    /// Quits with ⌘Q. macOS's own "Quit & Reopen" after Input Monitoring is granted needs a manual check.
     func testQuittingHalfwayBringsTheTutorialBack() {
         launch("-firstLaunch")
         expectStep("Welcome to Trackpad Rotator")
