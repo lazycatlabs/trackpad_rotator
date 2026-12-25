@@ -100,7 +100,7 @@ and add a test when you add a pane or control. Still run the app and look at a U
 For every piece of a page the decision is the same:
 
 - **Reusable** (used by more than one page, or plausibly will be): an `internal` struct in its own file in `Views/`.
-  `OrientationSection`, `ApplySection`, `SpeedSection` and `PermissionsSection` are shared by both pages.
+  `OrientationSection`, `ApplySection`, `SpeedSection`, `PermissionsSection` and `TouchPreviewSection` are shared.
 - **Used only by one page**: nest it, `extension MainPage { struct AboutSection: View { … } }` in
   `MainPage+AboutSection.swift`, used as `AboutSection` inside the page. A piece of a few lines can stay a `private`
   struct in the page's own file (`PadCanvas`, `SpeedSlider`, `ReleaseNotesSection`).
