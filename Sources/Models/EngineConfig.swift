@@ -92,6 +92,19 @@ struct EdgeSetting: Equatable, Codable {
     /// Pressed on each step up or right, and down or left, when the action is `custom`.
     var more: KeyShortcut?
     var less: KeyShortcut?
+    /// How far in from this edge, in mm, a finger can land to start a slide.
+    var width = 8.0
+}
+
+extension EdgeSetting {
+    /// Settings saved before the width was added get its default.
+    init(from decoder: Decoder) throws {
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        action = try saved.decode(EdgeAction.self, forKey: .action)
+        more = try saved.decodeIfPresent(KeyShortcut.self, forKey: .more)
+        less = try saved.decodeIfPresent(KeyShortcut.self, forKey: .less)
+        width = try saved.decodeIfPresent(Double.self, forKey: .width) ?? width
+    }
 }
 
 /// What each edge of the trackpad does, as you see it after the rotation.

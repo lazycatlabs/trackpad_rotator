@@ -15,7 +15,6 @@ struct EdgeSliderTracker {
     private var start: (x: Double, y: Double)?
     private var anchor = 0.0
 
-    private let edgeZone = 8.0  // mm from an edge where the finger has to land
     private let decideAfter = 3.0 // mm of travel before it's known whether this is a slide
 
     /// Millimetres of travel per step: longer where one step too many is annoying.
@@ -46,10 +45,10 @@ struct EdgeSliderTracker {
             let halfWidth = (abs(w.x) + abs(h.x)) / 2, halfHeight = (abs(w.y) + abs(h.y)) / 2
             finger = t.id
             self.start = p
-            if p.x < -halfWidth + edgeZone { vertical = actions.left }
-            if p.x > halfWidth - edgeZone { vertical = actions.right }
-            if p.y < -halfHeight + edgeZone { horizontal = actions.top }
-            if p.y > halfHeight - edgeZone { horizontal = actions.bottom }
+            if p.x < -halfWidth + actions.left.width { vertical = actions.left }
+            if p.x > halfWidth - actions.right.width { vertical = actions.right }
+            if p.y < -halfHeight + actions.top.width { horizontal = actions.top }
+            if p.y > halfHeight - actions.bottom.width { horizontal = actions.bottom }
             return nil
         }
         guard vertical.action != .off || horizontal.action != .off else { return nil }
