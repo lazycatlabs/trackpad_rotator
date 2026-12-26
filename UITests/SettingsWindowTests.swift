@@ -55,6 +55,11 @@ final class SettingsWindowTests: XCTestCase {
         element("main.tabs").radioButtons[tab].click()
     }
 
+    /// Scrolls the open tab to its last setting.
+    private func scrollToEnd() {
+        app.windows.firstMatch.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -1000)
+    }
+
     // MARK: - Tests
 
     func testEveryTabShowsItsSettings() {
@@ -122,6 +127,32 @@ final class SettingsWindowTests: XCTestCase {
         app.menuItems["Volume"].firstMatch.click()
         XCTAssertEqual(shown("top"), "Volume")
         snapshot("edge-actions")
+    }
+
+    func testKeyboardBrightnessIsChosenAndKept() {
+        openSettings()
+        show("Gestures")
+        element("edgeSliders.external").click()
+        element("edgeSliders.top").click()
+        app.menuItems["Keyboard brightness"].firstMatch.click()
+        scrollToEnd() // the checkbox starts below the fold
+        element("edgeSliders.fine").click()
+
+        for relaunched in [false, true] {
+            if relaunched {
+                app.terminate()
+                app.launchArguments = ["-uiTesting", "-keepSettings"]
+                app.launch()
+                openSettings()
+                show("Gestures")
+            }
+            expect("edgeSliders.external", on: true)
+            XCTAssertEqual(element("edgeSliders.top").value as? String, "Keyboard brightness", "relaunched: \(relaunched)")
+            XCTAssertEqual(element("edgeSliders.left").value as? String, "Brightness", "the other edges stay as they were")
+            expect("edgeSliders.fine", on: true)
+        }
+        scrollToEnd()
+        snapshot("edge-keyboard-brightness")
     }
 
     func testCustomShortcutIsRecorded() {
