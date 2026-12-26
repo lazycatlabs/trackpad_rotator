@@ -42,7 +42,7 @@ struct EdgeSliderSection: View {
                 .toggleStyle(.checkbox)
                 .disabled(!settings.config.hasEdgeSliders)
                 .accessibilityIdentifier("edgeSliders.only")
-            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. The width next to each edge is how far in your finger can land. Edges are as you see them, after the orientation you picked.")
+            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. The width next to each edge is how far in your finger can land; the touch preview shows it to scale. Edges are as you see them, after the orientation you picked.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
