@@ -78,20 +78,26 @@ final class SettingsRepository {
             c.notificationCenterSwipe = d.bool(forKey: "notificationCenterSwipe")
         }
         if d.object(forKey: "dockSwipes") != nil { c.dockSwipes = d.bool(forKey: "dockSwipes") }
-        c.edgeSlidersBuiltIn = d.bool(forKey: "edgeSlidersBuiltIn")
-        c.edgeSlidersExternal = d.bool(forKey: "edgeSlidersExternal")
+        c.builtInEdgeSliders = loadEdgeSliders("builtInEdgeSliders", oldSwitch: "edgeSlidersBuiltIn")
+        c.externalEdgeSliders = loadEdgeSliders("externalEdgeSliders", oldSwitch: "edgeSlidersExternal")
         c.edgeSlidersOnly = d.bool(forKey: "edgeSlidersOnly")
-        if let data = d.data(forKey: "edgeActions"),
-           let actions = try? JSONDecoder().decode(EdgeActions.self, from: data) { c.edgeActions = actions }
-        c.edgeSliderFine = d.bool(forKey: "edgeSliderFine")
-        if d.object(forKey: "edgeSliderHaptics") != nil {
-            c.edgeSliderHaptics = d.bool(forKey: "edgeSliderHaptics")
-        }
         c.target = DeviceTarget(rawValue: d.integer(forKey: "target")) ?? .externalTrackpads
         if d.object(forKey: "pointerSpeed") != nil { c.pointerSpeed = d.double(forKey: "pointerSpeed") }
         if d.object(forKey: "scrollSpeed") != nil { c.scrollSpeed = d.double(forKey: "scrollSpeed") }
         Self.engine.set(c)
         return c
+    }
+
+    /// Up to 1.7.0 both trackpads shared everything but their on/off switch. Those keys are only read
+    /// until the first save, so upgrading gives each trackpad a copy of what was shared.
+    private func loadEdgeSliders(_ key: String, oldSwitch: String) -> EdgeSliderSettings {
+        if let data = defaults.data(forKey: key),
+           let saved = try? JSONDecoder().decode(EdgeSliderSettings.self, from: data) { return saved }
+        var old = EdgeSliderSettings(on: defaults.bool(forKey: oldSwitch), fine: defaults.bool(forKey: "edgeSliderFine"))
+        if let data = defaults.data(forKey: "edgeActions"),
+           let actions = try? JSONDecoder().decode(EdgeActions.self, from: data) { old.actions = actions }
+        if defaults.object(forKey: "edgeSliderHaptics") != nil { old.haptics = defaults.bool(forKey: "edgeSliderHaptics") }
+        return old
     }
 
     func save(_ config: EngineConfig) {
@@ -105,12 +111,9 @@ final class SettingsRepository {
         defaults.set(config.swipeNavigation, forKey: "swipeNavigation")
         defaults.set(config.notificationCenterSwipe, forKey: "notificationCenterSwipe")
         defaults.set(config.dockSwipes, forKey: "dockSwipes")
-        defaults.set(config.edgeSlidersBuiltIn, forKey: "edgeSlidersBuiltIn")
-        defaults.set(config.edgeSlidersExternal, forKey: "edgeSlidersExternal")
+        if let data = try? JSONEncoder().encode(config.builtInEdgeSliders) { defaults.set(data, forKey: "builtInEdgeSliders") }
+        if let data = try? JSONEncoder().encode(config.externalEdgeSliders) { defaults.set(data, forKey: "externalEdgeSliders") }
         defaults.set(config.edgeSlidersOnly, forKey: "edgeSlidersOnly")
-        if let data = try? JSONEncoder().encode(config.edgeActions) { defaults.set(data, forKey: "edgeActions") }
-        defaults.set(config.edgeSliderFine, forKey: "edgeSliderFine")
-        defaults.set(config.edgeSliderHaptics, forKey: "edgeSliderHaptics")
         defaults.set(config.target.rawValue, forKey: "target")
         defaults.set(config.pointerSpeed, forKey: "pointerSpeed")
         defaults.set(config.scrollSpeed, forKey: "scrollSpeed")
