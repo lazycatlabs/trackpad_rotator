@@ -1,34 +1,43 @@
 import SwiftUI
 
-/// Sliders on the trackpad's edges: on which trackpads, and what each edge does.
+/// Sliders on the trackpad's edges: on which trackpads, and what each edge does on the one picked.
 struct EdgeSliderSection: View {
     @Environment(SettingsViewModel.self) private var settings
 
     var body: some View {
         @Bindable var settings = settings
+        let shown = settings.showsBuiltInEdgeSliders ? $settings.config.builtInEdgeSliders : $settings.config.externalEdgeSliders
         VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(spacing: Spacing.xxl) {
-                Toggle("Built‑in trackpad", isOn: $settings.config.edgeSlidersBuiltIn)
+                Toggle("Built‑in trackpad", isOn: $settings.config.builtInEdgeSliders.on)
                     .accessibilityIdentifier("edgeSliders.builtIn")
-                Toggle("Magic Trackpad", isOn: $settings.config.edgeSlidersExternal)
+                Toggle("Magic Trackpad", isOn: $settings.config.externalEdgeSliders.on)
                     .accessibilityIdentifier("edgeSliders.external")
             }
             .toggleStyle(.checkbox)
-            Grid(alignment: .leading, horizontalSpacing: Spacing.md, verticalSpacing: Spacing.sm) {
-                EdgeRow(title: "Left", identifier: "edgeSliders.left", setting: $settings.config.edgeActions.left)
-                EdgeRow(title: "Right", identifier: "edgeSliders.right", setting: $settings.config.edgeActions.right)
-                EdgeRow(title: "Top", identifier: "edgeSliders.top", sideways: true, setting: $settings.config.edgeActions.top)
-                EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", sideways: true, setting: $settings.config.edgeActions.bottom)
+            Picker("Settings for", selection: $settings.showsBuiltInEdgeSliders) {
+                Text("Built‑in trackpad").tag(true)
+                Text("Magic Trackpad").tag(false)
             }
-            .disabled(!settings.config.hasEdgeSliders)
-            Toggle("Haptic feedback on each step", isOn: $settings.config.edgeSliderHaptics)
-                .toggleStyle(.checkbox)
-                .disabled(!settings.config.hasEdgeSliders)
-                .accessibilityIdentifier("edgeSliders.haptics")
-            Toggle("Fine steps for volume and brightness", isOn: $settings.config.edgeSliderFine)
-                .toggleStyle(.checkbox)
-                .disabled(!settings.config.hasEdgeSliders)
-                .accessibilityIdentifier("edgeSliders.fine")
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier("edgeSliders.device")
+            Group {
+                Grid(alignment: .leading, horizontalSpacing: Spacing.md, verticalSpacing: Spacing.sm) {
+                    EdgeRow(title: "Left", identifier: "edgeSliders.left", setting: shown.actions.left)
+                    EdgeRow(title: "Right", identifier: "edgeSliders.right", setting: shown.actions.right)
+                    EdgeRow(title: "Top", identifier: "edgeSliders.top", sideways: true, setting: shown.actions.top)
+                    EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", sideways: true, setting: shown.actions.bottom)
+                }
+                Toggle("Haptic feedback on each step", isOn: shown.haptics)
+                    .toggleStyle(.checkbox)
+                    .accessibilityIdentifier("edgeSliders.haptics")
+                Toggle("Fine steps for volume and brightness", isOn: shown.fine)
+                    .toggleStyle(.checkbox)
+                    .accessibilityIdentifier("edgeSliders.fine")
+            }
+            .disabled(!shown.wrappedValue.on)
+            Divider()
             Toggle("Only use the edge sliders (no remapping)", isOn: $settings.config.edgeSlidersOnly)
                 .toggleStyle(.checkbox)
                 .disabled(!settings.config.hasEdgeSliders)

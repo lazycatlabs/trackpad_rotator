@@ -61,10 +61,29 @@ enum EdgeSliderCheck {
         let saved = EdgeActions(top: .init(action: .custom, more: .init(keyCode: 40, modifiers: 1 << 20, label: "⌘K")))
         precondition(try! JSONDecoder().decode(EdgeActions.self, from: JSONEncoder().encode(saved)) == saved)
 
+        // Each trackpad's settings survive saving, and a field added later doesn't reset the others.
+        func decode(_ json: Data) -> EdgeSliderSettings { try! JSONDecoder().decode(EdgeSliderSettings.self, from: json) }
+        let mine = EdgeSliderSettings(on: true, actions: saved, fine: true, haptics: false)
+        let json = try! JSONEncoder().encode(mine)
+        precondition(decode(json) == mine)
+        let fields = try! JSONSerialization.jsonObject(with: json) as! [String: Any]
+        for (missing, expected) in [
+            ("on", EdgeSliderSettings(actions: saved, fine: true, haptics: false)),
+            ("actions", EdgeSliderSettings(on: true, fine: true, haptics: false)),
+            ("fine", EdgeSliderSettings(on: true, actions: saved, haptics: false)),
+            ("haptics", EdgeSliderSettings(on: true, actions: saved, fine: true)),
+        ] {
+            let older = try! JSONSerialization.data(withJSONObject: fields.filter { $0.key != missing })
+            precondition(decode(older) == expected, "without \(missing)")
+        }
+
         var c = EngineConfig()
         c.edgeSlidersOnly = true
         precondition(c.remaps, "sliders only is ignored while no trackpad has sliders")
-        c.edgeSlidersExternal = true
+        c.externalEdgeSliders.on = true
+        precondition(!c.remaps)
+        c.externalEdgeSliders.on = false
+        c.builtInEdgeSliders.on = true
         precondition(!c.remaps)
         print("Edge sliders OK")
     }
