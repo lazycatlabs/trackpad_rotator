@@ -9,8 +9,9 @@ struct MainPage: View {
     var body: some View {
         HStack(alignment: .top, spacing: Spacing.page) {
             VStack(alignment: .leading, spacing: Spacing.xl) {
-                TouchPreviewSection(transform: settings.config.transform, target: settings.config.target)
-                Text("Put your fingers on the trackpad. The left pad shows the raw touch points the trackpad reports; the right pad shows them after your orientation and X/Y settings. When it's right, moving your finger \u{201C}up\u{201D} makes the dot on the right move up.")
+                TouchPreviewSection(transform: settings.config.transform, target: settings.config.target,
+                                    showsEdgeSliders: previewsEdgeSliders)
+                Text(previewCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -19,6 +20,15 @@ struct MainPage: View {
             settingsColumn
         }
         .padding(Spacing.page)
+    }
+
+    /// Next to the edge slider settings, the preview shows how wide their areas are.
+    private var previewsEdgeSliders: Bool { tab == .gestures && settings.shownEdgeSliders.on }
+
+    private var previewCaption: LocalizedStringKey {
+        previewsEdgeSliders
+            ? "The strips on the right pad are where a slide can start on the trackpad picked in Edge sliders, to scale. Put one finger on that trackpad: a strip lights up while your finger is in it."
+            : "Put your fingers on the trackpad. The left pad shows the raw touch points the trackpad reports; the right pad shows them after your orientation and X/Y settings. When it's right, moving your finger \u{201C}up\u{201D} makes the dot on the right move up."
     }
 
     private var settingsColumn: some View {

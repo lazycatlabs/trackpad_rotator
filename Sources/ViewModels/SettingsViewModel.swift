@@ -16,6 +16,12 @@ final class SettingsViewModel {
 
     /// Whose edge sliders the settings show: the built-in trackpad's or the Magic Trackpad's.
     var showsBuiltInEdgeSliders: Bool
+    var shownEdgeSliders: EdgeSliderSettings {
+        get { showsBuiltInEdgeSliders ? config.builtInEdgeSliders : config.externalEdgeSliders }
+        set {
+            if showsBuiltInEdgeSliders { config.builtInEdgeSliders = newValue } else { config.externalEdgeSliders = newValue }
+        }
+    }
 
     var launchAtLogin: Bool {
         didSet {

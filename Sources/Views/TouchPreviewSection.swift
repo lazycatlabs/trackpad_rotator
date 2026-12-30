@@ -3,16 +3,22 @@ import SwiftUI
 /// The live touch preview: the raw pad next to the pad after the user's orientation.
 struct TouchPreviewSection: View {
     @Environment(StatusViewModel.self) private var status
+    @Environment(SettingsViewModel.self) private var settings
     var transform: AxisTransform
     var target: DeviceTarget
+    /// Shows the trackpad picked in the edge slider settings, with the areas where its slides start.
+    var showsEdgeSliders = false
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / Metrics.Pad.frameRate)) { _ in
-            let device = pickDevice()
+            let device = showsEdgeSliders ? edgeSliderDevice() : pickDevice()
+            // Edge sliders on a trackpad that isn't remapped follow its own edges.
+            let transform = showsEdgeSliders && device?.matches(target) == false ? AxisTransform() : transform
             HStack(spacing: Spacing.xxl) {
                 PadCanvas(title: "Raw (trackpad's view)", device: device, transform: AxisTransform())
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                PadCanvas(title: "Mapped (your view)", device: device, transform: transform)
+                PadCanvas(title: "Mapped (your view)", device: device, transform: transform,
+                          edges: showsEdgeSliders ? settings.shownEdgeSliders.actions : nil)
             }
         }
     }
@@ -24,6 +30,10 @@ struct TouchPreviewSection: View {
             ?? all.first { $0.matches(target) }
             ?? all.first
     }
+
+    private func edgeSliderDevice() -> DeviceSnapshot? {
+        status.liveDevices().first { $0.isTrackpad && $0.info.builtIn == settings.showsBuiltInEdgeSliders }
+    }
 }
 
 private struct PadCanvas: View {
@@ -32,6 +42,7 @@ private struct PadCanvas: View {
     var title: LocalizedStringKey
     var device: DeviceSnapshot?
     var transform: AxisTransform
+    var edges: EdgeActions?
 
     private static let palette: [Color] = [.blue, .pink, .green, .orange, .purple, .teal, .yellow, .red, .indigo, .mint]
 
@@ -42,6 +53,12 @@ private struct PadCanvas: View {
                 draw(in: &ctx, size: size)
             }
             .frame(width: Pad.canvas, height: Pad.canvas)
+            .background {
+                if let edges {
+                    let (size, scale) = face(in: CGSize(width: Pad.canvas, height: Pad.canvas))
+                    EdgeAreas(edges: edges, size: size, scale: scale, finger: finger)
+                }
+            }
             Text(readout).font(.caption.monospaced()).foregroundStyle(.secondary)
                 .frame(height: Pad.readoutHeight, alignment: .top)
         }
@@ -60,6 +77,21 @@ private struct PadCanvas: View {
         return transform.apply(px, py)
     }
 
+    /// The pad as you see it, scaled to fit: its size in points, and points per mm.
+    private func face(in canvas: CGSize) -> (size: CGSize, scale: Double) {
+        let (w, h) = padSize
+        let out = transform.apply(w, h)
+        let ow = abs(out.x), oh = abs(out.y)
+        let scale = min((canvas.width - Pad.inset * 2) / ow, (canvas.height - Pad.inset * 2) / oh)
+        return (CGSize(width: ow * scale, height: oh * scale), scale)
+    }
+
+    /// The one finger on the pad, in mm from its centre. With more, no slide starts.
+    private var finger: (x: Double, y: Double)? {
+        let touching = device?.touches.filter(\.isTouching) ?? []
+        return touching.count == 1 ? mapped(touching[0]) : nil
+    }
+
     private var readout: String {
         guard let t = device?.touches.first(where: \.isTouching) else { return "no touch" }
         let (w, h) = padSize
@@ -72,11 +104,9 @@ private struct PadCanvas: View {
 
     private func draw(in ctx: inout GraphicsContext, size: CGSize) {
         let (w, h) = padSize
-        let outDims = transform.apply(w, h)
-        let ow = abs(outDims.x), oh = abs(outDims.y)
-        let scale = min((size.width - Pad.inset * 2) / ow, (size.height - Pad.inset * 2) / oh)
+        let (faceSize, scale) = face(in: size)
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        let rect = CGRect(x: center.x - ow * scale / 2, y: center.y - oh * scale / 2, width: ow * scale, height: oh * scale)
+        let rect = CGRect(origin: CGPoint(x: center.x - faceSize.width / 2, y: center.y - faceSize.height / 2), size: faceSize)
         let face = Path(roundedRect: rect, cornerRadius: Radius.lg)
 
         ctx.fill(face, with: .color(.secondary.opacity(Opacity.fill)))
@@ -117,6 +147,43 @@ private struct PadCanvas: View {
             let circle = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
             ctx.fill(circle, with: .color(color.opacity(t.isTouching ? Opacity.strong : Opacity.faint)))
             ctx.draw(Text("\(t.id)").font(.caption2.bold()).foregroundColor(.white), at: p)
+        }
+    }
+}
+
+/// Where a finger can land to start a slide on each edge that has an action, to scale.
+/// An area lights up while the finger is in it.
+private struct EdgeAreas: View {
+    var edges: EdgeActions
+    var size: CGSize
+    var scale: Double
+    var finger: (x: Double, y: Double)?
+
+    var body: some View {
+        let halfWidth = size.width / scale / 2, halfHeight = size.height / scale / 2
+        ZStack {
+            area("Left edge area", "preview.left", edges.left, .leading, distance: finger.map { $0.x + halfWidth })
+            area("Right edge area", "preview.right", edges.right, .trailing, distance: finger.map { halfWidth - $0.x })
+            area("Top edge area", "preview.top", edges.top, .top, distance: finger.map { $0.y + halfHeight })
+            area("Bottom edge area", "preview.bottom", edges.bottom, .bottom, distance: finger.map { halfHeight - $0.y })
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(.rect(cornerRadius: Radius.lg))
+    }
+
+    /// `distance` is how far the finger is from this edge, in mm.
+    @ViewBuilder private func area(_ label: LocalizedStringKey, _ identifier: String, _ setting: EdgeSetting,
+                                   _ edge: Alignment, distance: Double?) -> some View {
+        if setting.action != .off {
+            let depth = setting.width * scale
+            let isSide = edge == .leading || edge == .trailing
+            let isLit = distance.map { $0 < setting.width } ?? false
+            Color.accentColor.opacity(isLit ? Opacity.muted : Opacity.faint)
+                .frame(width: isSide ? depth : nil, height: isSide ? nil : depth)
+                .accessibilityElement()
+                .accessibilityLabel(Text("\(Text(label)), \(setting.width.formatted()) mm"))
+                .accessibilityIdentifier(identifier)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge)
         }
     }
 }
