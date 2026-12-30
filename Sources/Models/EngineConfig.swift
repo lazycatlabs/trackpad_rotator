@@ -92,6 +92,19 @@ struct EdgeSetting: Equatable, Codable {
     /// Pressed on each step up or right, and down or left, when the action is `custom`.
     var more: KeyShortcut?
     var less: KeyShortcut?
+    /// How far in from this edge, in mm, a finger can land to start a slide.
+    var width = 8.0
+}
+
+extension EdgeSetting {
+    /// Settings saved before the width was added get its default.
+    init(from decoder: Decoder) throws {
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        action = try saved.decode(EdgeAction.self, forKey: .action)
+        more = try saved.decodeIfPresent(KeyShortcut.self, forKey: .more)
+        less = try saved.decodeIfPresent(KeyShortcut.self, forKey: .less)
+        width = try saved.decodeIfPresent(Double.self, forKey: .width) ?? width
+    }
 }
 
 /// What each edge of the trackpad does, as you see it after the rotation.
@@ -100,6 +113,28 @@ struct EdgeActions: Equatable, Codable {
     var right = EdgeSetting(action: .volume)
     var top = EdgeSetting()
     var bottom = EdgeSetting()
+}
+
+/// Edge sliders on one kind of trackpad: one finger along an edge runs that edge's action.
+struct EdgeSliderSettings: Equatable, Codable {
+    var on = false
+    var actions = EdgeActions()
+    /// Smaller steps for volume and brightness, like holding Shift+Option on the keyboard.
+    var fine = false
+    /// A haptic tick on each step, on trackpads that have Force Touch.
+    var haptics = true
+}
+
+extension EdgeSliderSettings {
+    /// A field missing from the saved value, because it was added later, gets its default. Add new fields here too.
+    init(from decoder: Decoder) throws {
+        self.init()
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        on = try saved.decodeIfPresent(Bool.self, forKey: .on) ?? on
+        actions = try saved.decodeIfPresent(EdgeActions.self, forKey: .actions) ?? actions
+        fine = try saved.decodeIfPresent(Bool.self, forKey: .fine) ?? fine
+        haptics = try saved.decodeIfPresent(Bool.self, forKey: .haptics) ?? haptics
+    }
 }
 
 struct EngineConfig: Equatable {
@@ -113,22 +148,17 @@ struct EngineConfig: Equatable {
     var notificationCenterSwipe = true
     /// Turn three- and four-finger swipes; System Settings still decides what they do.
     var dockSwipes = true
-    /// One finger along an edge runs that edge's action, per kind of trackpad.
-    var edgeSlidersBuiltIn = false
-    var edgeSlidersExternal = false
-    var edgeActions = EdgeActions()
-    /// Smaller steps for volume and brightness, like holding Shift+Option on the keyboard.
-    var edgeSliderFine = false
+    /// Each kind of trackpad has its own edge sliders.
+    var builtInEdgeSliders = EdgeSliderSettings()
+    var externalEdgeSliders = EdgeSliderSettings()
     /// Leave everything but the edge sliders to macOS. Read `edgeSlidersOnlyActive` or `remaps` instead.
     var edgeSlidersOnly = false
-    /// A haptic tick on each step, on trackpads that have Force Touch.
-    var edgeSliderHaptics = true
     var target: DeviceTarget = .externalTrackpads
     /// Multipliers on top of macOS's own tracking/scroll speed.
     var pointerSpeed = 1.0
     var scrollSpeed = 1.0
 
-    var hasEdgeSliders: Bool { edgeSlidersBuiltIn || edgeSlidersExternal }
+    var hasEdgeSliders: Bool { builtInEdgeSliders.on || externalEdgeSliders.on }
     /// Ignored while no trackpad has edge sliders, or the app would silently do nothing.
     var edgeSlidersOnlyActive: Bool { edgeSlidersOnly && hasEdgeSliders }
     /// Whether pointer, scroll and swipes are remapped at all.

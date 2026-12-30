@@ -7,7 +7,19 @@ final class SettingsViewModel {
     var config: EngineConfig {
         didSet {
             guard config != oldValue else { return }
+            // Turning a trackpad's edge sliders on shows its settings.
+            if config.builtInEdgeSliders.on, !oldValue.builtInEdgeSliders.on { showsBuiltInEdgeSliders = true }
+            if config.externalEdgeSliders.on, !oldValue.externalEdgeSliders.on { showsBuiltInEdgeSliders = false }
             repository.save(config)
+        }
+    }
+
+    /// Whose edge sliders the settings show: the built-in trackpad's or the Magic Trackpad's.
+    var showsBuiltInEdgeSliders: Bool
+    var shownEdgeSliders: EdgeSliderSettings {
+        get { showsBuiltInEdgeSliders ? config.builtInEdgeSliders : config.externalEdgeSliders }
+        set {
+            if showsBuiltInEdgeSliders { config.builtInEdgeSliders = newValue } else { config.externalEdgeSliders = newValue }
         }
     }
 
@@ -22,7 +34,9 @@ final class SettingsViewModel {
 
     init(repository: SettingsRepository = .shared) {
         self.repository = repository
-        config = repository.load()
+        let config = repository.load()
+        self.config = config
+        showsBuiltInEdgeSliders = config.builtInEdgeSliders.on && !config.externalEdgeSliders.on
         repository.applyLaunchAtLoginDefault()
         launchAtLogin = repository.launchAtLogin
     }

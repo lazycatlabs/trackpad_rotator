@@ -49,6 +49,28 @@ enum EdgeSliderCheck {
             expect("away from the edge", slide((-0.49, 0), (0.3, 0), t, all), nil, 0)
             expect("middle", slide((0, 0.3), (0, -0.3), t, all), nil, 0)
             expect("top is off by default", slide((-0.3, -0.49), (0.3, -0.49), t, EdgeActions()), nil, 0)
+
+            // Each edge's own width decides how far in a finger can land. The pad's size as you see it
+            // turns the distance into a share of it.
+            let turned = abs(t.apply(1, 0).x) < 0.5
+            let w = turned ? height : width, h = turned ? width : height
+            for (mm, edgeWidth, slides) in [(12.0, 8.0, false), (12, 15, true), (6, 8, true), (6, 4, false),
+                                            (19, 20, true), (21, 20, false)] {
+                let x = 0.5 - mm / w, y = 0.5 - mm / h
+                for (edge, from, to) in [
+                    (\EdgeActions.left, (-x, 0.2), (-x, -0.2)), (\.right, (x, 0.2), (x, -0.2)),
+                    (\.top, (-0.2, -y), (0.2, -y)), (\.bottom, (-0.2, y), (0.2, y)),
+                ] {
+                    var own = all, others = all
+                    for e in [\EdgeActions.left, \.right, \.top, \.bottom] {
+                        if e == edge { own[keyPath: e].width = edgeWidth } else { others[keyPath: e].width = edgeWidth }
+                    }
+                    let name = "\(edge), \(mm) mm in, \(edgeWidth) mm wide"
+                    expect(name, slide(from, to, t, own), slides ? all[keyPath: edge].action : nil, slides ? 1 : 0)
+                    // With the width on the other edges instead, this one keeps the default 8 mm.
+                    expect("others, \(name)", slide(from, to, t, others), mm < 8 ? all[keyPath: edge].action : nil, mm < 8 ? 1 : 0)
+                }
+            }
         }
 
         // The same slide takes fewer steps where each one needs more travel, and more when fine.
@@ -60,13 +82,37 @@ enum EdgeSliderCheck {
         precondition(steps(.keyboardBrightness) == steps(.volume)
             && steps(.keyboardBrightness, fine: true) == steps(.volume, fine: true))
 
-        let saved = EdgeActions(top: .init(action: .custom, more: .init(keyCode: 40, modifiers: 1 << 20, label: "⌘K")))
+        let saved = EdgeActions(left: .init(action: .zoom, width: 15),
+                                top: .init(action: .custom, more: .init(keyCode: 40, modifiers: 1 << 20, label: "⌘K")))
         precondition(try! JSONDecoder().decode(EdgeActions.self, from: JSONEncoder().encode(saved)) == saved)
+
+        // Edges saved before they had a width get the default one and keep the rest.
+        let older = Data(#"{"action":"custom","more":{"keyCode":40,"modifiers":1048576,"label":"⌘K"}}"#.utf8)
+        precondition(try! JSONDecoder().decode(EdgeSetting.self, from: older) == saved.top && saved.top.width == 8)
+
+        // Each trackpad's settings survive saving, and a field added later doesn't reset the others.
+        func decode(_ json: Data) -> EdgeSliderSettings { try! JSONDecoder().decode(EdgeSliderSettings.self, from: json) }
+        let mine = EdgeSliderSettings(on: true, actions: saved, fine: true, haptics: false)
+        let json = try! JSONEncoder().encode(mine)
+        precondition(decode(json) == mine)
+        let fields = try! JSONSerialization.jsonObject(with: json) as! [String: Any]
+        for (missing, expected) in [
+            ("on", EdgeSliderSettings(actions: saved, fine: true, haptics: false)),
+            ("actions", EdgeSliderSettings(on: true, fine: true, haptics: false)),
+            ("fine", EdgeSliderSettings(on: true, actions: saved, haptics: false)),
+            ("haptics", EdgeSliderSettings(on: true, actions: saved, fine: true)),
+        ] {
+            let older = try! JSONSerialization.data(withJSONObject: fields.filter { $0.key != missing })
+            precondition(decode(older) == expected, "without \(missing)")
+        }
 
         var c = EngineConfig()
         c.edgeSlidersOnly = true
         precondition(c.remaps, "sliders only is ignored while no trackpad has sliders")
-        c.edgeSlidersExternal = true
+        c.externalEdgeSliders.on = true
+        precondition(!c.remaps)
+        c.externalEdgeSliders.on = false
+        c.builtInEdgeSliders.on = true
         precondition(!c.remaps)
         print("Edge sliders OK")
     }

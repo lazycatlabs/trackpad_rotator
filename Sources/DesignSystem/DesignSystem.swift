@@ -66,6 +66,14 @@ enum Metrics {
         static let step = 0.01
     }
 
+    /// The width of an edge slider's area, in mm. Its upper end leaves a middle on the built-in trackpad, about 80 mm high.
+    enum EdgeWidth {
+        static let range = 4.0...20.0
+        static let step = 1.0
+        /// Room for the widest value, so the steppers line up.
+        static let valueWidth: CGFloat = 44
+    }
+
     /// The live touch preview: two pads drawn on a `Canvas`.
     enum Pad {
         static let frameRate = 60.0

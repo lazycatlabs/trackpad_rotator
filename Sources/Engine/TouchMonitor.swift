@@ -98,7 +98,7 @@ final class TouchMonitor: Sendable {
         let now = CFAbsoluteTimeGetCurrent()
         let cfg = SettingsRepository.engine.get()
         let edgeSwipeOn = cfg.remaps && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
-        let (openNotificationCenter, slide, landed) = devices.mutate { map -> (Bool, (EdgeSetting, Int)?, Bool) in
+        let (openNotificationCenter, slide, landed) = devices.mutate { map -> (Bool, (EdgeSetting, Int, EdgeSliderSettings)?, Bool) in
             guard var d = map[index] else { return (false, nil, false) }
             d.touches = points
             let touching = points.filter(\.isTouching)
@@ -129,12 +129,15 @@ final class TouchMonitor: Sendable {
                 d.edgeSwipe = EdgeSwipeTracker()
             }
 
-            var slide: (EdgeSetting, Int)?
-            if cfg.enabled, d.isTrackpad, d.info.builtIn ? cfg.edgeSlidersBuiltIn : cfg.edgeSlidersExternal {
+            var slide: (EdgeSetting, Int, EdgeSliderSettings)?
+            let sliders = d.info.builtIn ? cfg.builtInEdgeSliders : cfg.externalEdgeSliders
+            if cfg.enabled, d.isTrackpad, sliders.on {
                 // Only the trackpads being remapped are turned; the others sit the usual way.
                 let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
-                slide = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
-                                            transform: transform, actions: cfg.edgeActions, fine: cfg.edgeSliderFine)
+                if let (setting, steps) = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
+                                                              transform: transform, actions: sliders.actions, fine: sliders.fine) {
+                    slide = (setting, steps, sliders)
+                }
             } else {
                 d.edgeSlider = EdgeSliderTracker()
             }
@@ -147,10 +150,10 @@ final class TouchMonitor: Sendable {
         if openNotificationCenter {
             DispatchQueue.main.async { NotificationCenterUI.open() }
         }
-        if let (setting, steps) = slide {
+        if let (setting, steps, sliders) = slide {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    EdgeKeys.perform(setting, steps: steps, fine: cfg.edgeSliderFine, haptic: cfg.edgeSliderHaptics)
+                    EdgeKeys.perform(setting, steps: steps, fine: sliders.fine, haptic: sliders.haptics)
                 }
             }
         }

@@ -41,6 +41,50 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertTrue(element("main.tabs").waitForExistence(timeout: 5), "settings window")
     }
 
+    /// Quits and opens the app again with what it saved, on the Gestures tab.
+    private func relaunch(_ arguments: String...) {
+        app.terminate()
+        app.launchArguments = ["-uiTesting"] + arguments
+        app.launch()
+        openSettings()
+        show("Gestures")
+    }
+
+    /// Shows one trackpad's edge slider settings: "Built‑in trackpad" or "Magic Trackpad".
+    private func showEdgeSliders(of trackpad: String) {
+        element("edgeSliders.device").radioButtons[trackpad].click()
+    }
+
+    /// Checks the edge slider settings of the trackpad shown. `edges` is left, right, top and bottom.
+    private func expectEdgeSliders(_ edges: [String], fine: Bool, haptics: Bool,
+                                   file: StaticString = #filePath, line: UInt = #line) {
+        expect("edgeSliders.fine", on: fine, file: file, line: line)
+        expect("edgeSliders.haptics", on: haptics, file: file, line: line)
+        let shown = ["left", "right", "top", "bottom"].map { element("edgeSliders.\($0)").value as? String }
+        XCTAssertEqual(shown, edges, file: file, line: line)
+    }
+
+    private func choose(_ action: String, for edge: String) {
+        let picker = element("edgeSliders.\(edge)")
+        picker.click()
+        picker.menuItems[action].click() // the Window menu has a Zoom of its own
+    }
+
+    /// Clicks an edge's width up (positive) or down by 1 mm at a time.
+    private func stepWidth(of edge: String, by steps: Int) {
+        let stepper = element("edgeSliders.\(edge).width")
+        let arrow = (steps > 0 ? stepper.incrementArrows : stepper.decrementArrows).firstMatch
+        for _ in 0..<abs(steps) { arrow.click() }
+    }
+
+    /// Checks the widths of the trackpad shown. `widths` is left, right, top and bottom.
+    private func expectWidths(_ widths: [String], file: StaticString = #filePath, line: UInt = #line) {
+        let shown = { ["left", "right", "top", "bottom"].map { self.element("edgeSliders.\($0).width.value").value as? String } }
+        let settled = NSPredicate { _, _ in shown() == widths }
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+        XCTAssertEqual(shown(), widths, file: file, line: line)
+    }
+
     /// Keeps a screenshot of the settings window in the test results.
     private func snapshot(_ name: String) {
         let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
@@ -186,6 +230,122 @@ final class SettingsWindowTests: XCTestCase {
         element("edgeSliders.external").click() // no sliders left, so remapping is back
         expect("edgeSliders.external", on: false)
         XCTAssertTrue(element("apply.pointer").isEnabled)
+    }
+
+    func testEachTrackpadHasItsOwnEdgeSliders() {
+        openSettings()
+        show("Gestures")
+        element("edgeSliders.builtIn").click()
+        XCTAssertTrue(element("edgeSliders.left").isEnabled, "turning a trackpad on shows its settings")
+        choose("Switch tabs", for: "top")
+        element("edgeSliders.fine").click()
+
+        showEdgeSliders(of: "Magic Trackpad")
+        XCTAssertFalse(element("edgeSliders.left").isEnabled, "this trackpad is still off")
+        element("edgeSliders.external").click()
+        XCTAssertTrue(element("edgeSliders.left").isEnabled)
+        choose("Zoom", for: "left")
+        choose("Custom shortcuts", for: "bottom")
+        element("edgeSliders.bottom.more").click()
+        app.typeKey("k", modifierFlags: [.command, .shift])
+        element("edgeSliders.haptics").click()
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            expect("edgeSliders.builtIn", on: true)
+            expect("edgeSliders.external", on: true)
+            showEdgeSliders(of: "Built‑in trackpad")
+            expectEdgeSliders(["Brightness", "Volume", "Switch tabs", "Off"], fine: true, haptics: true)
+            XCTAssertFalse(element("edgeSliders.bottom.more").exists, "the shortcut is the other trackpad's")
+            snapshot("edge-sliders-built-in")
+            showEdgeSliders(of: "Magic Trackpad")
+            expectEdgeSliders(["Zoom", "Volume", "Off", "Custom shortcuts"], fine: false, haptics: false)
+            XCTAssertEqual(element("edgeSliders.bottom.more").value as? String, "⇧⌘K")
+            snapshot("edge-sliders-magic-trackpad")
+        }
+    }
+
+    func testEachEdgeHasItsOwnWidth() {
+        openSettings()
+        show("Gestures")
+        for trackpad in ["Built‑in trackpad", "Magic Trackpad"] {
+            showEdgeSliders(of: trackpad)
+            expectWidths(["8 mm", "8 mm", "8 mm", "8 mm"])
+            XCTAssertFalse(element("edgeSliders.left.width").isEnabled, "this trackpad is off")
+        }
+        element("edgeSliders.external").click()
+        XCTAssertTrue(element("edgeSliders.left.width").isEnabled)
+        XCTAssertFalse(element("edgeSliders.top.width").isEnabled, "this edge is off")
+        stepWidth(of: "left", by: 13)
+        stepWidth(of: "right", by: -5)
+        expectWidths(["20 mm", "4 mm", "8 mm", "8 mm"]) // one click past each end does nothing
+
+        showEdgeSliders(of: "Built‑in trackpad")
+        expectWidths(["8 mm", "8 mm", "8 mm", "8 mm"])
+        element("edgeSliders.builtIn").click()
+        choose("Zoom", for: "bottom")
+        stepWidth(of: "bottom", by: 2)
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            showEdgeSliders(of: "Magic Trackpad")
+            expectWidths(["20 mm", "4 mm", "8 mm", "8 mm"])
+            snapshot("edge-widths-magic-trackpad")
+            showEdgeSliders(of: "Built‑in trackpad")
+            expectWidths(["8 mm", "8 mm", "8 mm", "10 mm"])
+            snapshot("edge-widths-built-in")
+        }
+    }
+
+    func testPreviewShowsTheEdgeAreasToScale() {
+        openSettings()
+        show("Gestures")
+        let left = element("preview.left"), right = element("preview.right")
+        XCTAssertFalse(left.exists, "no trackpad has edge sliders")
+        element("edgeSliders.external").click()
+        XCTAssertTrue(left.waitForExistence(timeout: 3))
+        XCTAssertFalse(element("preview.top").exists, "this edge is off")
+        XCTAssertEqual(left.frame.width, right.frame.width, accuracy: 1)
+
+        stepWidth(of: "left", by: 8)
+        XCTAssertEqual(left.label, "Left edge area, 16 mm")
+        XCTAssertEqual(left.frame.width, right.frame.width * 2, accuracy: 1.5)
+        XCTAssertGreaterThan(left.frame.height, left.frame.width, "a strip along the side")
+        choose("Volume", for: "top")
+        XCTAssertTrue(element("preview.top").waitForExistence(timeout: 3))
+        snapshot("edge-area-preview")
+
+        show("Orientation")
+        XCTAssertTrue(left.waitForNonExistence(timeout: 3), "only next to the edge slider settings")
+        show("Gestures")
+        showEdgeSliders(of: "Built‑in trackpad")
+        XCTAssertTrue(left.waitForNonExistence(timeout: 3), "this trackpad is off")
+    }
+
+    /// Up to 1.7.0 both trackpads shared everything but their on/off switch. Launch arguments stand in for
+    /// those saved settings: UserDefaults reads `-key value` as if it had been saved.
+    func testUpgradeGivesBothTrackpadsTheSharedEdgeSliders() {
+        let actions = #"{"left":{"action":"zoom"},"right":{"action":"undo"},"top":{"action":"custom","more":"#
+            + #"{"keyCode":40,"modifiers":1048576,"label":"⌘K"}},"bottom":{"action":"off"}}"#
+        let hex = actions.utf8.map { String(format: "%02x", $0) }.joined()
+        relaunch("-edgeSlidersBuiltIn", "NO", "-edgeSlidersExternal", "YES", "-edgeActions", "<\(hex)>",
+                 "-edgeSliderFine", "YES", "-edgeSliderHaptics", "NO")
+        expect("edgeSliders.builtIn", on: false)
+        expect("edgeSliders.external", on: true)
+        for trackpad in ["Built‑in trackpad", "Magic Trackpad"] {
+            showEdgeSliders(of: trackpad)
+            expectEdgeSliders(["Zoom", "Undo / redo", "Custom shortcuts", "Off"], fine: true, haptics: false)
+            XCTAssertEqual(element("edgeSliders.top.more").value as? String, "⌘K")
+        }
+
+        // The first change saves both; from then on the old settings aren't read.
+        element("edgeSliders.haptics").click()
+        relaunch("-keepSettings")
+        expect("edgeSliders.builtIn", on: false)
+        expect("edgeSliders.external", on: true)
+        expectEdgeSliders(["Zoom", "Undo / redo", "Custom shortcuts", "Off"], fine: true, haptics: true)
+        showEdgeSliders(of: "Built‑in trackpad")
+        expectEdgeSliders(["Zoom", "Undo / redo", "Custom shortcuts", "Off"], fine: true, haptics: false)
     }
 
     func testSpeedButtonsStepByHundredths() {
