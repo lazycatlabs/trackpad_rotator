@@ -168,6 +168,21 @@ final class SettingsWindowTests: XCTestCase {
         snapshot("edge-actions")
     }
 
+    func testKeyboardBrightnessIsChosenAndKept() {
+        openSettings()
+        show("Gestures")
+        element("edgeSliders.external").click()
+        choose("Keyboard brightness", for: "top")
+        element("edgeSliders.fine").click()
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            showEdgeSliders(of: "Magic Trackpad")
+            expectEdgeSliders(["Brightness", "Volume", "Keyboard brightness", "Off"], fine: true, haptics: true)
+        }
+        snapshot("edge-keyboard-brightness")
+    }
+
     func testCustomShortcutIsRecorded() {
         openSettings()
         show("Gestures")

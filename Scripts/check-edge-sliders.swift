@@ -79,6 +79,8 @@ enum EdgeSliderCheck {
         }
         precondition(steps(.volume, fine: true) > steps(.volume) && steps(.volume) > steps(.zoom)
             && steps(.zoom) > steps(.tracks) && steps(.tracks) >= 1)
+        precondition(steps(.keyboardBrightness) == steps(.volume)
+            && steps(.keyboardBrightness, fine: true) == steps(.volume, fine: true))
 
         let saved = EdgeActions(left: .init(action: .zoom, width: 15),
                                 top: .init(action: .custom, more: .init(keyCode: 40, modifiers: 1 << 20, label: "⌘K")))
