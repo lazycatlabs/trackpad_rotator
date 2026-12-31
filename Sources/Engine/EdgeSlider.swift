@@ -70,7 +70,7 @@ struct EdgeSliderTracker {
             return nil
         }
         // +y is down in your frame, so up is negative travel.
-        let stepLength = Self.stepLength(active.action, fine: fine)
+        let stepLength = Self.stepLength(active.action, fine: fine) * active.speed.travel
         let steps = Int(((isVertical ? -p.y : p.x) - anchor) / stepLength)
         guard steps != 0 else { return nil }
         anchor += Double(steps) * stepLength

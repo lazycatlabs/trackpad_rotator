@@ -42,7 +42,7 @@ struct EdgeSliderSection: View {
                 .toggleStyle(.checkbox)
                 .disabled(!settings.config.hasEdgeSliders)
                 .accessibilityIdentifier("edgeSliders.only")
-            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. The width next to each edge is how far in your finger can land; the touch preview shows it to scale. Edges are as you see them, after the orientation you picked.")
+            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. The width next to each edge is how far in your finger can land; the touch preview shows it to scale. The button after it sets the edge's speed. Edges are as you see them, after the orientation you picked.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -81,6 +81,8 @@ private struct EdgeRow: View {
             .disabled(setting.action == .off)
             .help("How far in from this edge your finger can land")
             .accessibilityIdentifier("\(identifier).width")
+            EdgeOptionsMenu(title: title, identifier: "\(identifier).options", setting: $setting)
+                .disabled(setting.action == .off)
         }
         if setting.action == .custom {
             HStack(spacing: Spacing.md) {
@@ -90,6 +92,45 @@ private struct EdgeRow: View {
                                  identifier: "\(identifier).more", shortcut: $setting.more)
             }
             .padding(.leading, Metrics.EdgeWidth.titleWidth + Spacing.md)
+        }
+    }
+}
+
+/// An edge's speed, in a menu so the row stays one line.
+private struct EdgeOptionsMenu: View {
+    var title: LocalizedStringKey
+    var identifier: String
+    @Binding var setting: EdgeSetting
+
+    var body: some View {
+        Menu {
+            Picker("Speed", selection: $setting.speed) {
+                ForEach(EdgeSpeed.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label {
+                Text("\(Text(title)) options")
+            } icon: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .labelStyle(.iconOnly)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Speed")
+        .accessibilityValue(Text(setting.speed.title))
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private extension EdgeSpeed {
+    var title: LocalizedStringKey {
+        switch self {
+        case .slow: "Slow"
+        case .normal: "Normal"
+        case .fast: "Fast"
         }
     }
 }

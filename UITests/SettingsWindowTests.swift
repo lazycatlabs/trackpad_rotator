@@ -281,6 +281,38 @@ final class SettingsWindowTests: XCTestCase {
         }
     }
 
+    func testEachEdgeHasItsOwnSpeed() {
+        openSettings()
+        show("Gestures")
+        let options = { (edge: String) in self.element("edgeSliders.\(edge).options") }
+        let pick = { (item: String, edge: String) in
+            options(edge).click()
+            options(edge).menuItems[item].click()
+        }
+        XCTAssertFalse(options("left").isEnabled, "this trackpad is off")
+        element("edgeSliders.external").click()
+        XCTAssertFalse(options("bottom").isEnabled, "this edge is off")
+        choose("Seek in video", for: "bottom")
+        pick("Fast", "bottom")
+        pick("Slow", "left")
+        options("left").click()
+        XCTAssertTrue(options("left").menuItems["Fast"].waitForExistence(timeout: 3))
+        snapshot("edge-options-menu")
+        app.typeKey(.escape, modifierFlags: [])
+        choose("Custom shortcuts", for: "top")
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            showEdgeSliders(of: "Magic Trackpad")
+            expectEdgeSliders(["Brightness", "Volume", "Custom shortcuts", "Seek in video"], fine: false, haptics: true)
+            XCTAssertEqual(["left", "right", "top", "bottom"].map { options($0).value as? String },
+                           ["Slow", "Normal", "Normal", "Fast"])
+            snapshot("edge-speed")
+            showEdgeSliders(of: "Built‑in trackpad")
+            XCTAssertEqual(options("left").value as? String, "Normal", "the speed is the other trackpad's")
+        }
+    }
+
     func testPreviewShowsTheEdgeAreasToScale() {
         openSettings()
         show("Gestures")

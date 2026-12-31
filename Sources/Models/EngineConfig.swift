@@ -78,6 +78,22 @@ enum EdgeAction: String, CaseIterable, Identifiable, Codable {
     var id: Self { self }
 }
 
+/// How fast an edge slider changes things as the finger moves.
+enum EdgeSpeed: String, CaseIterable, Identifiable, Codable {
+    case slow, normal, fast
+
+    var id: Self { self }
+
+    /// Multiplies the finger travel each step takes.
+    var travel: Double {
+        switch self {
+        case .slow: 2
+        case .normal: 1
+        case .fast: 0.5
+        }
+    }
+}
+
 /// A key press recorded by the user.
 struct KeyShortcut: Equatable, Codable {
     var keyCode: UInt16
@@ -94,16 +110,18 @@ struct EdgeSetting: Equatable, Codable {
     var less: KeyShortcut?
     /// How far in from this edge, in mm, a finger can land to start a slide.
     var width = 8.0
+    var speed = EdgeSpeed.normal
 }
 
 extension EdgeSetting {
-    /// Settings saved before the width was added get its default.
+    /// A field missing from the saved value, because it was added later, gets its default. Add new fields here too.
     init(from decoder: Decoder) throws {
         let saved = try decoder.container(keyedBy: CodingKeys.self)
         action = try saved.decode(EdgeAction.self, forKey: .action)
         more = try saved.decodeIfPresent(KeyShortcut.self, forKey: .more)
         less = try saved.decodeIfPresent(KeyShortcut.self, forKey: .less)
         width = try saved.decodeIfPresent(Double.self, forKey: .width) ?? width
+        speed = try saved.decodeIfPresent(EdgeSpeed.self, forKey: .speed) ?? speed
     }
 }
 
