@@ -102,6 +102,7 @@ private extension EdgeAction {
         case .volume: "Volume"
         case .keyboardBrightness: "Keyboard brightness"
         case .tracks: "Previous / next track"
+        case .seek: "Seek in video"
         case .zoom: "Zoom"
         case .tabs: "Switch tabs"
         case .undo: "Undo / redo"

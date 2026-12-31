@@ -17,6 +17,8 @@ enum EdgeKeys {
             case .brightness: pressMedia(more ? brightnessUp : brightnessDown, fine: fine)
             case .keyboardBrightness: pressMedia(more ? illuminationUp : illuminationDown, fine: fine)
             case .tracks: pressMedia(more ? next : previous, fine: false)
+            case .seek: // the arrow keys, with the flags a keyboard sends for them
+                press(more ? kVK_RightArrow : kVK_LeftArrow, [.maskSecondaryFn, .maskNumericPad])
             case .zoom:
                 // "+" has its own key on some layouts; on the others ⌘= is what zooms in.
                 press(more ? keyCode(for: "+") ?? keyCode(for: "=") ?? kVK_ANSI_Equal
