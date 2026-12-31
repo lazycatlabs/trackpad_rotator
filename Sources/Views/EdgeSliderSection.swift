@@ -42,7 +42,7 @@ struct EdgeSliderSection: View {
                 .toggleStyle(.checkbox)
                 .disabled(!settings.config.hasEdgeSliders)
                 .accessibilityIdentifier("edgeSliders.only")
-            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. The width next to each edge is how far in your finger can land; the touch preview shows it to scale. The button after it sets the edge's speed. Edges are as you see them, after the orientation you picked.")
+            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. The width next to each edge is how far in your finger can land; the touch preview shows it to scale. The button after it sets the edge's speed and direction. Edges are as you see them, after the orientation you picked.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -96,7 +96,7 @@ private struct EdgeRow: View {
     }
 }
 
-/// An edge's speed, in a menu so the row stays one line.
+/// An edge's speed and direction, in a menu so the row stays one line.
 private struct EdgeOptionsMenu: View {
     var title: LocalizedStringKey
     var identifier: String
@@ -108,6 +108,9 @@ private struct EdgeOptionsMenu: View {
                 ForEach(EdgeSpeed.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.inline)
+            if setting.action != .custom {
+                Toggle("Reverse direction", isOn: $setting.reversed)
+            }
         } label: {
             Label {
                 Text("\(Text(title)) options")
@@ -119,8 +122,8 @@ private struct EdgeOptionsMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Speed")
-        .accessibilityValue(Text(setting.speed.title))
+        .help("Speed and direction")
+        .accessibilityValue(setting.isReversed ? Text("\(Text(setting.speed.title)), reversed") : Text(setting.speed.title))
         .accessibilityIdentifier(identifier)
     }
 }

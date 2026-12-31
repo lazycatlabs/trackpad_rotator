@@ -111,6 +111,11 @@ struct EdgeSetting: Equatable, Codable {
     /// How far in from this edge, in mm, a finger can land to start a slide.
     var width = 8.0
     var speed = EdgeSpeed.normal
+    /// Down or left is more, instead of up or right. Read `isReversed` instead.
+    var reversed = false
+
+    /// Custom shortcuts are recorded per direction, so there's nothing to reverse.
+    var isReversed: Bool { reversed && action != .custom }
 }
 
 extension EdgeSetting {
@@ -122,6 +127,7 @@ extension EdgeSetting {
         less = try saved.decodeIfPresent(KeyShortcut.self, forKey: .less)
         width = try saved.decodeIfPresent(Double.self, forKey: .width) ?? width
         speed = try saved.decodeIfPresent(EdgeSpeed.self, forKey: .speed) ?? speed
+        reversed = try saved.decodeIfPresent(Bool.self, forKey: .reversed) ?? reversed
     }
 }
 

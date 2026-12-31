@@ -82,20 +82,22 @@ enum EdgeSliderCheck {
         precondition(steps(.keyboardBrightness) == steps(.volume)
             && steps(.keyboardBrightness, fine: true) == steps(.volume, fine: true))
 
-        // An edge's speed changes how many steps the same slide takes.
+        // An edge's speed changes how many steps the same slide takes, and reversing it only their direction.
         for action in EdgeAction.allCases where action != .off {
-            func steps(_ speed: EdgeSpeed) -> Int {
-                let left = EdgeSetting(action: action, speed: speed)
+            func steps(_ speed: EdgeSpeed, reversed: Bool = false) -> Int {
+                let left = EdgeSetting(action: action, speed: speed, reversed: reversed)
                 return slide((-0.49, 0.45), (-0.49, -0.45), AxisTransform(), EdgeActions(left: left)).1
             }
             precondition(steps(.fast) > steps(.normal) && steps(.normal) > steps(.slow) && steps(.slow) >= 1, "\(action)")
+            // Custom shortcuts are recorded per direction, so they can't be reversed.
+            precondition(steps(.normal, reversed: true) == (action == .custom ? 1 : -1) * steps(.normal), "\(action)")
         }
 
-        let saved = EdgeActions(left: .init(action: .zoom, width: 15, speed: .fast),
+        let saved = EdgeActions(left: .init(action: .zoom, width: 15, speed: .fast, reversed: true),
                                 top: .init(action: .custom, more: .init(keyCode: 40, modifiers: 1 << 20, label: "⌘K")))
         precondition(try! JSONDecoder().decode(EdgeActions.self, from: JSONEncoder().encode(saved)) == saved)
 
-        // Edges saved before they had a width and speed get the defaults and keep the rest.
+        // Edges saved before they had a width, speed and direction get the defaults and keep the rest.
         let older = Data(#"{"action":"custom","more":{"keyCode":40,"modifiers":1048576,"label":"⌘K"}}"#.utf8)
         precondition(try! JSONDecoder().decode(EdgeSetting.self, from: older) == saved.top && saved.top.width == 8)
 
