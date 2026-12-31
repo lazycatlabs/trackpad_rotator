@@ -29,9 +29,19 @@ final class SettingsWindowTests: XCTestCase {
 
     /// Waits for a toggle to settle, since its value can lag the click.
     private func expect(_ id: String, on: Bool, file: StaticString = #filePath, line: UInt = #line) {
-        let settled = NSPredicate { _, _ in self.isOn(id) == on }
-        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
-        XCTAssertEqual(result, .completed, "\(id) should be \(on ? "on" : "off")", file: file, line: line)
+        XCTAssertTrue(eventually { isOn(id) == on }, "\(id) should be \(on ? "on" : "off")", file: file, line: line)
+    }
+
+    /// Clicks a toggle.
+    private func flip(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let before = isOn(id)
+        click(element(id), until: { isOn(id) != before }, file: file, line: line)
+    }
+
+    /// Picks one segment of a segmented control.
+    private func select(_ segment: String, in id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let button = element(id).radioButtons[segment]
+        click(button, until: { button.value as? Int == 1 }, file: file, line: line)
     }
 
     /// The menu bar icon isn't reachable from XCUITest (macOS hosts it outside the app),
@@ -52,7 +62,7 @@ final class SettingsWindowTests: XCTestCase {
 
     /// Shows one trackpad's edge slider settings: "Built‑in trackpad" or "Magic Trackpad".
     private func showEdgeSliders(of trackpad: String) {
-        element("edgeSliders.device").radioButtons[trackpad].click()
+        select(trackpad, in: "edgeSliders.device")
     }
 
     /// Checks the edge slider settings of the trackpad shown. `edges` is left, right, top and bottom.
@@ -66,22 +76,47 @@ final class SettingsWindowTests: XCTestCase {
 
     private func choose(_ action: String, for edge: String) {
         let picker = element("edgeSliders.\(edge)")
-        picker.click()
-        picker.menuItems[action].click() // the Window menu has a Zoom of its own
+        let item = picker.menuItems[action] // the Window menu has a Zoom of its own
+        attempt("choose \(action) for \(edge)", until: { picker.value as? String == action }) {
+            if !item.exists { picker.click() }
+            item.click()
+        }
+    }
+
+    /// Records ⇧⌘K.
+    private func record(in recorder: XCUIElement) {
+        attempt("record a shortcut", until: { recorder.value as? String == "⇧⌘K" }) {
+            recorder.click()
+            app.typeKey("k", modifierFlags: [.command, .shift])
+        }
     }
 
     /// Clicks an edge's width up (positive) or down by 1 mm at a time.
     private func stepWidth(of edge: String, by steps: Int) {
-        let stepper = element("edgeSliders.\(edge).width")
-        let arrow = (steps > 0 ? stepper.incrementArrows : stepper.decrementArrows).firstMatch
-        for _ in 0..<abs(steps) { arrow.click() }
+        let stepper = element("edgeSliders.\(edge).width"), value = element("edgeSliders.\(edge).width.value")
+        let range = 4...20
+        let width = { Int((value.value as? String)?.split(separator: " ").first ?? "") ?? 0 }
+        let press = { (up: Bool) in (up ? stepper.incrementArrows : stepper.decrementArrows).firstMatch.click() }
+        var target = width()
+        for _ in 0..<abs(steps) {
+            target = min(max(target + steps.signum(), range.lowerBound), range.upperBound)
+            press(steps > 0)
+            _ = eventually(within: 1) { width() == target }
+        }
+        // A cancelled click leaves it short, or counting on after half a second; clicking again stops that.
+        for _ in 1...3 {
+            pause(0.8)
+            XCTAssertTrue(range.contains(width()), "\(width()) mm is outside the range")
+            if width() == target { return }
+            XCTContext.runActivity(named: "Width of \(edge) is \(width()) mm instead of \(target)") { _ in }
+            for _ in range where width() != target { press(width() < target) }
+        }
     }
 
     /// Checks the widths of the trackpad shown. `widths` is left, right, top and bottom.
     private func expectWidths(_ widths: [String], file: StaticString = #filePath, line: UInt = #line) {
         let shown = { ["left", "right", "top", "bottom"].map { self.element("edgeSliders.\($0).width.value").value as? String } }
-        let settled = NSPredicate { _, _ in shown() == widths }
-        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 3)
+        _ = eventually { shown() == widths }
         XCTAssertEqual(shown(), widths, file: file, line: line)
     }
 
@@ -96,7 +131,7 @@ final class SettingsWindowTests: XCTestCase {
     /// Picks a settings tab by its title.
     private func show(_ tab: String) {
         app.activate()
-        element("main.tabs").radioButtons[tab].click()
+        select(tab, in: "main.tabs")
     }
 
     // MARK: - Tests
@@ -117,9 +152,9 @@ final class SettingsWindowTests: XCTestCase {
     func testEnabledToggleFlips() {
         openSettings()
         expect("main.enabled", on: false) // -uiTesting starts with remapping off
-        element("main.enabled").click()
+        flip("main.enabled")
         expect("main.enabled", on: true)
-        element("main.enabled").click()
+        flip("main.enabled")
         expect("main.enabled", on: false)
     }
 
@@ -127,10 +162,10 @@ final class SettingsWindowTests: XCTestCase {
         openSettings()
         show("Orientation")
         for id in ["orientation.swapXY", "orientation.invertX", "orientation.invertY"] {
-            element(id).click()
+            flip(id)
             expect(id, on: true)
         }
-        element("main.resetAxes").click()
+        click(element("main.resetAxes"), until: { !isOn("orientation.swapXY") })
         for id in ["orientation.swapXY", "orientation.invertX", "orientation.invertY"] {
             expect(id, on: false)
         }
@@ -141,9 +176,9 @@ final class SettingsWindowTests: XCTestCase {
         show("Gestures")
         expect("apply.scroll", on: true)
         XCTAssertTrue(element("apply.swipeNavigation").isEnabled)
-        element("apply.scroll").click()
+        flip("apply.scroll")
         XCTAssertFalse(element("apply.swipeNavigation").isEnabled)
-        element("apply.scroll").click()
+        flip("apply.scroll")
         XCTAssertTrue(element("apply.swipeNavigation").isEnabled)
     }
 
@@ -151,7 +186,7 @@ final class SettingsWindowTests: XCTestCase {
         openSettings()
         show("Gestures")
         XCTAssertFalse(element("edgeSliders.haptics").isEnabled, "off while no trackpad has edge sliders")
-        element("edgeSliders.builtIn").click()
+        flip("edgeSliders.builtIn")
         XCTAssertTrue(element("edgeSliders.haptics").isEnabled)
     }
 
@@ -160,10 +195,9 @@ final class SettingsWindowTests: XCTestCase {
         show("Gestures")
         let shown = { (edge: String) in self.element("edgeSliders.\(edge)").value as? String }
         XCTAssertFalse(element("edgeSliders.top").isEnabled, "off while no trackpad has edge sliders")
-        element("edgeSliders.external").click()
+        flip("edgeSliders.external")
         XCTAssertEqual(["left", "right", "top", "bottom"].map(shown), ["Brightness", "Volume", "Off", "Off"])
-        element("edgeSliders.top").click()
-        app.menuItems["Volume"].firstMatch.click()
+        choose("Volume", for: "top")
         XCTAssertEqual(shown("top"), "Volume")
         snapshot("edge-actions")
     }
@@ -171,9 +205,9 @@ final class SettingsWindowTests: XCTestCase {
     func testKeyboardBrightnessIsChosenAndKept() {
         openSettings()
         show("Gestures")
-        element("edgeSliders.external").click()
+        flip("edgeSliders.external")
         choose("Keyboard brightness", for: "top")
-        element("edgeSliders.fine").click()
+        flip("edgeSliders.fine")
 
         for relaunched in [false, true] {
             if relaunched { relaunch("-keepSettings") }
@@ -186,15 +220,12 @@ final class SettingsWindowTests: XCTestCase {
     func testCustomShortcutIsRecorded() {
         openSettings()
         show("Gestures")
-        element("edgeSliders.external").click()
+        flip("edgeSliders.external")
         XCTAssertFalse(element("edgeSliders.left.more").exists, "only for custom shortcuts")
-        element("edgeSliders.left").click()
-        app.menuItems["Custom shortcuts"].firstMatch.click()
+        choose("Custom shortcuts", for: "left")
         let more = element("edgeSliders.left.more")
         XCTAssertTrue(more.waitForExistence(timeout: 3))
-        more.click()
-        app.typeKey("k", modifierFlags: [.command, .shift])
-        XCTAssertEqual(more.value as? String, "⇧⌘K")
+        record(in: more)
         more.click()
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertEqual(more.value as? String, "⇧⌘K", "Escape cancels")
@@ -206,12 +237,12 @@ final class SettingsWindowTests: XCTestCase {
         openSettings()
         show("Gestures")
         XCTAssertFalse(element("edgeSliders.only").isEnabled, "needs a trackpad with edge sliders")
-        element("edgeSliders.external").click()
-        element("edgeSliders.only").click()
+        flip("edgeSliders.external")
+        flip("edgeSliders.only")
         expect("edgeSliders.only", on: true)
         XCTAssertFalse(element("apply.pointer").isEnabled)
         snapshot("edge-sliders-only")
-        element("edgeSliders.external").click() // no sliders left, so remapping is back
+        flip("edgeSliders.external") // no sliders left, so remapping is back
         expect("edgeSliders.external", on: false)
         XCTAssertTrue(element("apply.pointer").isEnabled)
     }
@@ -219,20 +250,19 @@ final class SettingsWindowTests: XCTestCase {
     func testEachTrackpadHasItsOwnEdgeSliders() {
         openSettings()
         show("Gestures")
-        element("edgeSliders.builtIn").click()
+        flip("edgeSliders.builtIn")
         XCTAssertTrue(element("edgeSliders.left").isEnabled, "turning a trackpad on shows its settings")
         choose("Switch tabs", for: "top")
-        element("edgeSliders.fine").click()
+        flip("edgeSliders.fine")
 
         showEdgeSliders(of: "Magic Trackpad")
         XCTAssertFalse(element("edgeSliders.left").isEnabled, "this trackpad is still off")
-        element("edgeSliders.external").click()
+        flip("edgeSliders.external")
         XCTAssertTrue(element("edgeSliders.left").isEnabled)
         choose("Zoom", for: "left")
         choose("Custom shortcuts", for: "bottom")
-        element("edgeSliders.bottom.more").click()
-        app.typeKey("k", modifierFlags: [.command, .shift])
-        element("edgeSliders.haptics").click()
+        record(in: element("edgeSliders.bottom.more"))
+        flip("edgeSliders.haptics")
 
         for relaunched in [false, true] {
             if relaunched { relaunch("-keepSettings") }
@@ -257,7 +287,7 @@ final class SettingsWindowTests: XCTestCase {
             expectWidths(["8 mm", "8 mm", "8 mm", "8 mm"])
             XCTAssertFalse(element("edgeSliders.left.width").isEnabled, "this trackpad is off")
         }
-        element("edgeSliders.external").click()
+        flip("edgeSliders.external")
         XCTAssertTrue(element("edgeSliders.left.width").isEnabled)
         XCTAssertFalse(element("edgeSliders.top.width").isEnabled, "this edge is off")
         stepWidth(of: "left", by: 13)
@@ -266,7 +296,7 @@ final class SettingsWindowTests: XCTestCase {
 
         showEdgeSliders(of: "Built‑in trackpad")
         expectWidths(["8 mm", "8 mm", "8 mm", "8 mm"])
-        element("edgeSliders.builtIn").click()
+        flip("edgeSliders.builtIn")
         choose("Zoom", for: "bottom")
         stepWidth(of: "bottom", by: 2)
 
@@ -286,23 +316,24 @@ final class SettingsWindowTests: XCTestCase {
         show("Gestures")
         let options = { (edge: String) in self.element("edgeSliders.\(edge).options") }
         let pick = { (item: String, edge: String) in
-            options(edge).click()
-            options(edge).menuItems[item].click()
+            let menu = options(edge), before = menu.value as? String
+            self.attempt("pick \(item) for \(edge)", until: { menu.value as? String != before }) {
+                if !menu.menuItems[item].exists { menu.click() }
+                menu.menuItems[item].click()
+            }
         }
         XCTAssertFalse(options("left").isEnabled, "this trackpad is off")
-        element("edgeSliders.external").click()
+        flip("edgeSliders.external")
         XCTAssertFalse(options("bottom").isEnabled, "this edge is off")
         choose("Seek in video", for: "bottom")
         pick("Fast", "bottom")
         pick("Reverse direction", "bottom")
         pick("Slow", "left")
-        options("left").click()
-        XCTAssertTrue(options("left").menuItems["Reverse direction"].waitForExistence(timeout: 3))
+        click(options("left"), until: { options("left").menuItems["Reverse direction"].exists })
         snapshot("edge-options-menu")
         app.typeKey(.escape, modifierFlags: [])
         choose("Custom shortcuts", for: "top")
-        options("top").click()
-        XCTAssertTrue(options("top").menuItems["Fast"].waitForExistence(timeout: 3))
+        click(options("top"), until: { options("top").menuItems["Fast"].exists })
         XCTAssertFalse(options("top").menuItems["Reverse direction"].exists, "each direction has its own shortcut")
         app.typeKey(.escape, modifierFlags: [])
 
@@ -323,7 +354,7 @@ final class SettingsWindowTests: XCTestCase {
         show("Gestures")
         let left = element("preview.left"), right = element("preview.right")
         XCTAssertFalse(left.exists, "no trackpad has edge sliders")
-        element("edgeSliders.external").click()
+        flip("edgeSliders.external")
         XCTAssertTrue(left.waitForExistence(timeout: 3))
         XCTAssertFalse(element("preview.top").exists, "this edge is off")
         XCTAssertEqual(left.frame.width, right.frame.width, accuracy: 1)
@@ -360,7 +391,7 @@ final class SettingsWindowTests: XCTestCase {
         }
 
         // The first change saves both; from then on the old settings aren't read.
-        element("edgeSliders.haptics").click()
+        flip("edgeSliders.haptics")
         relaunch("-keepSettings")
         expect("edgeSliders.builtIn", on: false)
         expect("edgeSliders.external", on: true)
@@ -375,11 +406,11 @@ final class SettingsWindowTests: XCTestCase {
         let value = { self.element("speed.pointer.value").value as? String }
         let shown = { (v: Double) in "\(v.formatted(.number.precision(.fractionLength(0...2))))×" }
         XCTAssertEqual(value(), shown(1))
-        element("speed.pointer.increase").click()
-        XCTAssertEqual(value(), shown(1.01))
-        element("speed.pointer.decrease").click()
-        element("speed.pointer.decrease").click()
-        XCTAssertEqual(value(), shown(0.99))
+        for (button, speed) in [("increase", 1.01), ("decrease", 1), ("decrease", 0.99)] {
+            let before = value()
+            click(element("speed.pointer.\(button)"), until: { value() != before })
+            XCTAssertEqual(value(), shown(speed))
+        }
     }
 
     func testSupportListsEveryOption() {
@@ -393,11 +424,9 @@ final class SettingsWindowTests: XCTestCase {
     func testWhatsNewSheetOpensAndCloses() {
         openSettings()
         show("About")
-        element("about.whatsNew").click()
         let close = element("whatsNew.close")
-        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        click(element("about.whatsNew"), until: { close.exists })
         snapshot("whats-new")
-        close.click()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        click(close, until: { !close.exists })
     }
 }
