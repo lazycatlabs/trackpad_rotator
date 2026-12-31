@@ -72,6 +72,8 @@ enum Metrics {
         static let step = 1.0
         /// Room for the widest value, so the steppers line up.
         static let valueWidth: CGFloat = 44
+        /// Room for the longest edge name, so the pickers line up.
+        static let titleWidth: CGFloat = 46
     }
 
     /// The live touch preview: two pads drawn on a `Canvas`.

@@ -23,7 +23,7 @@ struct EdgeSliderSection: View {
             .labelsHidden()
             .accessibilityIdentifier("edgeSliders.device")
             Group {
-                Grid(alignment: .leading, horizontalSpacing: Spacing.md, verticalSpacing: Spacing.sm) {
+                VStack(alignment: .leading, spacing: Spacing.sm) {
                     EdgeRow(title: "Left", identifier: "edgeSliders.left", setting: shown.actions.left)
                     EdgeRow(title: "Right", identifier: "edgeSliders.right", setting: shown.actions.right)
                     EdgeRow(title: "Top", identifier: "edgeSliders.top", sideways: true, setting: shown.actions.top)
@@ -60,8 +60,9 @@ private struct EdgeRow: View {
     @Binding var setting: EdgeSetting
 
     var body: some View {
-        GridRow {
+        HStack(spacing: Spacing.md) {
             Text(title)
+                .frame(width: Metrics.EdgeWidth.titleWidth, alignment: .leading)
                 .accessibilityHidden(true) // the picker carries the same label
             Picker(title, selection: $setting.action) {
                 ForEach(EdgeAction.allCases) { Text($0.title).tag($0) }
@@ -82,15 +83,13 @@ private struct EdgeRow: View {
             .accessibilityIdentifier("\(identifier).width")
         }
         if setting.action == .custom {
-            GridRow {
-                Text(verbatim: "") // keeps the title column; Color.clear would take half the width
-                HStack(spacing: Spacing.md) {
-                    ShortcutRecorder(title: sideways ? "Left" : "Down", systemImage: sideways ? "arrow.left" : "arrow.down",
-                                     identifier: "\(identifier).less", shortcut: $setting.less)
-                    ShortcutRecorder(title: sideways ? "Right" : "Up", systemImage: sideways ? "arrow.right" : "arrow.up",
-                                     identifier: "\(identifier).more", shortcut: $setting.more)
-                }
+            HStack(spacing: Spacing.md) {
+                ShortcutRecorder(title: sideways ? "Left" : "Down", systemImage: sideways ? "arrow.left" : "arrow.down",
+                                 identifier: "\(identifier).less", shortcut: $setting.less)
+                ShortcutRecorder(title: sideways ? "Right" : "Up", systemImage: sideways ? "arrow.right" : "arrow.up",
+                                 identifier: "\(identifier).more", shortcut: $setting.more)
             }
+            .padding(.leading, Metrics.EdgeWidth.titleWidth + Spacing.md)
         }
     }
 }
