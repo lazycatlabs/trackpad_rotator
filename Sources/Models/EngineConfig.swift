@@ -190,6 +190,49 @@ enum Corner: String, CaseIterable, Identifiable {
     }
 }
 
+/// What double tapping a corner does.
+enum CornerAction: String, CaseIterable, Identifiable, Codable {
+    case off, mute, playPause, shortcut, openApp
+
+    var id: Self { self }
+}
+
+struct CornerSetting: Equatable, Codable {
+    var action = CornerAction.off
+    /// Pressed when the action is `shortcut`.
+    var shortcut: KeyShortcut?
+    /// Opened when the action is `openApp`.
+    var app: URL?
+}
+
+/// What double tapping each corner does on one kind of trackpad.
+struct CornerActions: Equatable, Codable {
+    var topLeft = CornerSetting()
+    var topRight = CornerSetting()
+    var bottomLeft = CornerSetting()
+    var bottomRight = CornerSetting()
+
+    subscript(corner: Corner) -> CornerSetting {
+        switch corner {
+        case .topLeft: topLeft
+        case .topRight: topRight
+        case .bottomLeft: bottomLeft
+        case .bottomRight: bottomRight
+        }
+    }
+}
+
+extension CornerActions {
+    /// A corner missing from the saved value gets its default. Add new fields here too.
+    init(from decoder: Decoder) throws {
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        topLeft = try saved.decodeIfPresent(CornerSetting.self, forKey: .topLeft) ?? topLeft
+        topRight = try saved.decodeIfPresent(CornerSetting.self, forKey: .topRight) ?? topRight
+        bottomLeft = try saved.decodeIfPresent(CornerSetting.self, forKey: .bottomLeft) ?? bottomLeft
+        bottomRight = try saved.decodeIfPresent(CornerSetting.self, forKey: .bottomRight) ?? bottomRight
+    }
+}
+
 struct EngineConfig: Equatable {
     var enabled = true
     var transform = AxisTransform()
@@ -204,6 +247,9 @@ struct EngineConfig: Equatable {
     /// Each kind of trackpad has its own edge sliders.
     var builtInEdgeSliders = EdgeSliderSettings()
     var externalEdgeSliders = EdgeSliderSettings()
+    /// And its own corners.
+    var builtInCorners = CornerActions()
+    var externalCorners = CornerActions()
     /// Leave everything but the edge sliders to macOS. Read `edgeSlidersOnlyActive` or `remaps` instead.
     var edgeSlidersOnly = false
     var target: DeviceTarget = .externalTrackpads

@@ -52,7 +52,7 @@ E2E tests (XCUITest; macOS drives the mouse while they run):
 xcodebuild test -project TrackpadRotator.xcodeproj -scheme TrackpadRotator
 ```
 
-Edge slider logic (no trackpad needed, doesn't touch the mouse):
+Edge slider and corner tap logic (no trackpad needed, doesn't touch the mouse):
 
 ```bash
 ./Scripts/check-edge-sliders.sh

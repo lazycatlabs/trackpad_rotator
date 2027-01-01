@@ -76,6 +76,11 @@ enum Metrics {
         static let titleWidth: CGFloat = 46
     }
 
+    enum CornerTap {
+        /// Room for the longest corner name, so the pickers line up.
+        static let titleWidth: CGFloat = 76
+    }
+
     /// The live touch preview: two pads drawn on a `Canvas`.
     enum Pad {
         static let frameRate = 60.0

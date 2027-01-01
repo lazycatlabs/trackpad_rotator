@@ -207,6 +207,20 @@ enum EdgeSliderCheck {
             precondition(decode(older) == expected, "without \(missing)")
         }
 
+        // Corners are off until set, survive saving, and one that's missing doesn't reset the others.
+        func decodeCorners(_ json: Data) -> CornerActions { try! JSONDecoder().decode(CornerActions.self, from: json) }
+        precondition(EngineConfig().builtInCorners == CornerActions() && EngineConfig().externalCorners == CornerActions()
+            && Corner.allCases.allSatisfy { CornerActions()[$0].action == .off })
+        let corners = CornerActions(topLeft: .init(action: .mute), topRight: .init(action: .shortcut, shortcut: saved.top.more),
+                                    bottomRight: .init(action: .openApp, app: URL(filePath: "/System/Applications/Calculator.app")))
+        precondition(Corner.allCases.map { corners[$0].action } == [.mute, .shortcut, .off, .openApp])
+        let cornersJSON = try! JSONEncoder().encode(corners)
+        precondition(decodeCorners(cornersJSON) == corners)
+        var withoutTopLeft = try! JSONSerialization.jsonObject(with: cornersJSON) as! [String: Any]
+        withoutTopLeft["topLeft"] = nil
+        precondition(decodeCorners(try! JSONSerialization.data(withJSONObject: withoutTopLeft))
+            == CornerActions(topRight: corners.topRight, bottomRight: corners.bottomRight))
+
         var c = EngineConfig()
         c.edgeSlidersOnly = true
         precondition(c.remaps, "sliders only is ignored while no trackpad has sliders")

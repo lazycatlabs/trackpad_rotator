@@ -69,6 +69,7 @@ struct MainPage: View {
         case .gestures:
             GroupBox("Apply to") { TargetSection().padding(Spacing.sm) }
             GroupBox("Edge sliders") { EdgeSliderSection().padding(Spacing.sm) }
+            GroupBox("Double tap in a corner") { CornerTapSection().padding(Spacing.sm) }
             Text("System gestures (Mission Control swipes, pinch, rotate) are handled by macOS and are not remapped.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)

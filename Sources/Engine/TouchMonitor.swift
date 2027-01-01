@@ -22,6 +22,7 @@ struct DeviceSnapshot: Identifiable {
     var lastFingerIDs: Set<Int32> = []
     var edgeSwipe = EdgeSwipeTracker()
     var edgeSlider = EdgeSliderTracker()
+    var cornerTap = CornerTapTracker()
 
     var widthMM: Double { Double(info.width) / 100 }
     var heightMM: Double { Double(info.height) / 100 }
@@ -86,7 +87,7 @@ final class TouchMonitor: Sendable {
         }
     }
 
-    fileprivate func handle(index: Int32, touches: UnsafePointer<MTBTouch>?, count: Int32) {
+    fileprivate func handle(index: Int32, touches: UnsafePointer<MTBTouch>?, count: Int32, time: Double) {
         var points: [TouchPoint] = []
         if let touches, count > 0 {
             points.reserveCapacity(Int(count))
@@ -98,8 +99,10 @@ final class TouchMonitor: Sendable {
         let now = CFAbsoluteTimeGetCurrent()
         let cfg = SettingsRepository.engine.get()
         let edgeSwipeOn = cfg.remaps && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
-        let (openNotificationCenter, slide, landed) = devices.mutate { map -> (Bool, (EdgeSetting, Int, EdgeSliderSettings)?, Bool) in
-            guard var d = map[index] else { return (false, nil, false) }
+        typealias Slide = (EdgeSetting, Int, EdgeSliderSettings)
+        typealias CornerTap = (CornerSetting, EdgeSliderSettings)
+        let (openNotificationCenter, slide, cornerTap, landed) = devices.mutate { map -> (Bool, Slide?, CornerTap?, Bool) in
+            guard var d = map[index] else { return (false, nil, nil, false) }
             d.touches = points
             let touching = points.filter(\.isTouching)
             if !touching.isEmpty { d.lastTouch = now }
@@ -129,11 +132,11 @@ final class TouchMonitor: Sendable {
                 d.edgeSwipe = EdgeSwipeTracker()
             }
 
-            var slide: (EdgeSetting, Int, EdgeSliderSettings)?
+            var slide: Slide?
             let sliders = d.info.builtIn ? cfg.builtInEdgeSliders : cfg.externalEdgeSliders
+            // Only the trackpads being remapped are turned; the others sit the usual way.
+            let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
             if cfg.enabled, d.isTrackpad, sliders.on {
-                // Only the trackpads being remapped are turned; the others sit the usual way.
-                let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
                 if let (setting, steps) = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
                                                               transform: transform, actions: sliders.actions, fine: sliders.fine) {
                     slide = (setting, steps, sliders)
@@ -141,8 +144,18 @@ final class TouchMonitor: Sendable {
             } else {
                 d.edgeSlider = EdgeSliderTracker()
             }
+
+            var cornerTap: CornerTap?
+            if cfg.enabled, d.isTrackpad {
+                if let corner = d.cornerTap.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
+                                                   transform: transform, time: time) {
+                    cornerTap = ((d.info.builtIn ? cfg.builtInCorners : cfg.externalCorners)[corner], sliders)
+                }
+            } else {
+                d.cornerTap = CornerTapTracker()
+            }
             map[index] = d
-            return (fired, slide, landed)
+            return (fired, slide, cornerTap, landed)
         }
         if landed, cfg.remaps, cfg.applyToPointer, !cfg.transform.isIdentity {
             DispatchQueue.main.async { MainActor.assumeIsolated { EventTapController.shared.fingerDown() } }
@@ -155,6 +168,13 @@ final class TouchMonitor: Sendable {
                 MainActor.assumeIsolated {
                     EdgeKeys.perform(setting, steps: steps, fine: sliders.fine,
                                      haptic: sliders.haptics ? (index, sliders.hapticStrength) : nil)
+                }
+            }
+        }
+        if let (setting, sliders) = cornerTap {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    EdgeKeys.perform(setting, haptic: sliders.haptics ? (index, sliders.hapticStrength) : nil)
                 }
             }
         }
@@ -227,6 +247,6 @@ final class TouchMonitor: Sendable {
     }
 }
 
-private let touchHandler: MTBTouchHandler = { index, touches, count, _ in
-    TouchMonitor.shared.handle(index: index, touches: touches, count: count)
+private let touchHandler: MTBTouchHandler = { index, touches, count, time in
+    TouchMonitor.shared.handle(index: index, touches: touches, count: count, time: time)
 }

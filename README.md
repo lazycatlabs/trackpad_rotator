@@ -39,6 +39,7 @@ A native macOS menu bar app, built with SwiftUI.
 | ↔️ **Swipe between pages** | Sideways swipes go back and forward in Safari, Finder and other apps. |
 | 🔔 **Notification Center** | Two fingers left from *your* right edge open Notification Center. |
 | 🔆 **Edge sliders** | Slide one finger along an edge to change something. Pick an action for each of *your* left, right, top and bottom edges: brightness, volume, keyboard brightness, previous/next track, seeking in a video, zoom, switch tabs, undo/redo or your own shortcuts. By default left is brightness and right is volume, with optional finer steps. Each step gives a haptic tick, which can be light, medium, strong or off. Turn it on for the built-in trackpad, the Magic Trackpad, or both: each has its own actions, area widths, speeds, directions, fine steps and haptic strength, so left can be brightness on one and zoom on the other. Set how far in from each edge a slide can start, from 4 to 20 mm: the touch preview shows the areas to scale and lights one up while your finger is in it. The button after the width makes that edge slower or faster and can reverse its direction. Want nothing else? **Only use the edge sliders** leaves the pointer, scrolling and swipes to macOS. |
+| 👆 **Double tap in a corner** | Tap twice with one finger in one of *your* four corners to mute, play or pause, press your own shortcut or open an app. Every corner is off until you pick an action, and the built-in trackpad and the Magic Trackpad each have their own. |
 | 🪟 **Three- and four-finger swipes** | Mission Control, App Exposé and switching Spaces are turned to match. What each one does is still up to System Settings → Trackpad. |
 | 🎯 **Only the trackpad** | External Magic Trackpads only by default, or all trackpads. A mouse is never touched. |
 
@@ -139,6 +140,7 @@ flowchart LR
 - **Swipe between pages**: AppKit decides on more than the scroll deltas, so the tap also turns the undocumented raw deltas, the companion gesture events, the `IOHIDEvent` attached to each event (via private SkyLight/IOKit calls) and the finger positions in the touch events.
 - **Notification Center** (`EdgeSwipe.swift`): macOS looks for its edge swipe on the pad's own right edge, so the app recognises "two fingers left from your right edge" itself, opens Notification Center through its accessibility action and drops that scroll.
 - **Edge sliders** (`EdgeSlider.swift`, `EdgeKeys.swift`): one finger that lands within 8 mm of one of your edges (each edge's width can be set from 4 to 20 mm) and then moves mostly along it becomes a slider, if that edge has an action on that trackpad. In a corner, the direction decides which edge it is. Up and right are more, unless you reverse the edge. Every step presses that action's key once (every 5 mm for volume and brightness, 2.5 mm with fine steps, 10 mm for seeking and shortcuts, 25 mm for tracks; twice that when the edge is set to slow, half when fast), with a haptic tick on Force Touch trackpads (sent straight to the trackpad, because macOS drops some of the ticks sent through its public API), and the pointer stays still while it slides. A move away from the edge is an ordinary pointer move. Seeking presses ← and →, so it works in players that skip with the arrow keys, such as YouTube. Brightness keys reach the built-in display and Apple displays only.
+- **Double tap in a corner** (`CornerTap.swift`, `EdgeKeys.swift`): two one-finger taps within 15 mm of the same one of your corners. Each tap lasts at most 0.3 s, the second starts within 0.35 s of the first, and the finger moves less than 3 mm, which is less than an edge slider needs to start, so a slide from a corner still slides. A second finger, a longer press or a tap elsewhere starts over. The haptic tick follows that trackpad's edge slider setting. It works without any remapping, as long as the app is enabled.
 - **Three- and four-finger swipes** (`DockSwipe.swift`, HID-level tap): macOS recognises them on the pad's own axes and sends the Dock a "dock swipe" event with an axis and a progress. The tap turns those (and the attached `IOHIDEvent`, which is what the Dock acts on) into your frame. What each swipe does is still decided by System Settings → Trackpad → More Gestures.
 
 </details>
@@ -146,6 +148,7 @@ flowchart LR
 ## Limitations
 
 - Pinch and rotate aren't touched; they don't depend on orientation.
+- With **Tap to click** on in System Settings, macOS may also click where the pointer is when you double tap a corner. The app leaves those clicks alone: the first one arrives before a second tap can be expected, so holding it back would delay or lose ordinary taps.
 - macOS still opens Notification Center from the pad's own right edge, wherever that edge now is.
 
 > [!WARNING]
@@ -228,7 +231,8 @@ Sources/
     EventTap.swift       Pointer, scroll and page-swipe remapping
     EdgeSwipe.swift      Notification Center swipe
     EdgeSlider.swift     Recognises a slide along one of your edges
-    EdgeKeys.swift       Presses the key for each step of a slide
+    CornerTap.swift      Recognises a double tap in one of your corners
+    EdgeKeys.swift       Presses the key for each step of a slide, or runs a corner's action
     DockSwipe.swift      Three- and four-finger swipes
     HIDEvent.swift       Reads and rewrites the IOHIDEvent attached to a CGEvent
 TrackpadRotator.xcodeproj  Xcode project

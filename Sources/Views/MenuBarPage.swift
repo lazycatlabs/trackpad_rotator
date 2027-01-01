@@ -6,6 +6,7 @@ struct MenuBarPage: View {
     @Environment(SettingsViewModel.self) private var settings
     @Environment(\.openWindow) private var openWindow
     @State private var showPermissions = false
+    @State private var showCorners = false
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -42,6 +43,11 @@ struct MenuBarPage: View {
                 EdgeSliderSection()
             }
             Divider()
+            // Closed until asked for: with it open the panel is too long for a laptop's screen.
+            DisclosureGroup("Double tap in a corner", isExpanded: $showCorners) {
+                CornerTapSection().padding(.top, Spacing.sm)
+            }
+            .accessibilityIdentifier("menuBar.corners")
             DisclosureGroup(isExpanded: $showPermissions) {
                 PermissionsSection().padding(.top, Spacing.sm)
             } label: {
