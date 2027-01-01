@@ -1,6 +1,6 @@
 // Checks the edge slider's logic without a trackpad. Run with Scripts/check-edge-sliders.sh.
 
-import Foundation
+import AppKit
 
 @main
 enum EdgeSliderCheck {
@@ -132,6 +132,25 @@ enum EdgeSliderCheck {
         // Settings saved before there were profiles keep everything else.
         let withoutProfiles = try! JSONSerialization.data(withJSONObject: fields.filter { $0.key != "profiles" })
         precondition(decode(withoutProfiles) == mine && mine.profiles.isEmpty)
+
+        // A slide keeps the edges it started with when another app comes to the front halfway.
+        var tracker = EdgeSliderTracker(), halfway = Set<EdgeAction>()
+        for i in 0...50 {
+            let touch = TouchPoint(id: 1, state: 4, x: 0.01, y: 0.1 + Float(i) / 50 * 0.8, size: 1)
+            if let (setting, _) = tracker.update(touching: [touch], widthMM: width, heightMM: height, transform: AxisTransform(),
+                                                 actions: i < 25 ? all : saved, fine: false) { halfway.insert(setting.action) }
+        }
+        precondition(halfway == [.brightness], "\(halfway)")
+
+        // The engine follows the app in front. An app without a bundle id, like this one, gets the normal edges.
+        let monitor = TouchMonitor.shared
+        monitor.followFrontApp()
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: finder) + [NSRunningApplication.current] {
+            NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didActivateApplicationNotification, object: nil,
+                                                       userInfo: [NSWorkspace.applicationUserInfoKey: app])
+            precondition(monitor.frontApp.get() == app.bundleIdentifier)
+        }
+        precondition(monitor.frontApp.get() == nil)
 
         var c = EngineConfig()
         c.edgeSlidersOnly = true

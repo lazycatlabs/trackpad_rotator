@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 struct TouchPoint: Identifiable {
     var id: Int32
@@ -55,13 +55,26 @@ final class TouchMonitor: Sendable {
     private let releaseGrace: CFAbsoluteTime = 0.12
 
     private let devices = Locked<[Int32: DeviceSnapshot]>([:])
+    /// The bundle id of the app in front, kept here because the multitouch thread needs it on every frame.
+    let frontApp = Locked<String?>(nil)
     var available: Bool { MTBAvailable() }
 
     func start() {
         guard available else { return }
+        followFrontApp()
         restart()
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             self?.rescanIfNeeded()
+        }
+    }
+
+    func followFrontApp() {
+        frontApp.set(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: nil
+        ) { [frontApp] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            frontApp.set(app?.bundleIdentifier)
         }
     }
 
@@ -97,6 +110,7 @@ final class TouchMonitor: Sendable {
         }
         let now = CFAbsoluteTimeGetCurrent()
         let cfg = SettingsRepository.engine.get()
+        let app = frontApp.get()
         let edgeSwipeOn = cfg.remaps && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
         let (openNotificationCenter, slide, landed) = devices.mutate { map -> (Bool, (EdgeSetting, Int, EdgeSliderSettings)?, Bool) in
             guard var d = map[index] else { return (false, nil, false) }
@@ -133,9 +147,10 @@ final class TouchMonitor: Sendable {
             let sliders = d.info.builtIn ? cfg.builtInEdgeSliders : cfg.externalEdgeSliders
             if cfg.enabled, d.isTrackpad, sliders.on {
                 // Only the trackpads being remapped are turned; the others sit the usual way.
+                // The tracker reads the edges when the finger lands, so switching apps doesn't change a slide.
                 let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
                 if let (setting, steps) = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
-                                                              transform: transform, actions: sliders.actions, fine: sliders.fine) {
+                                                              transform: transform, actions: sliders[app: app], fine: sliders.fine) {
                     slide = (setting, steps, sliders)
                 }
             } else {
