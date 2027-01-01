@@ -32,7 +32,7 @@ struct MainPage: View {
         tab == .gestures
             ? settings.shownEdgeSliders.on
                 ? "Click an edge of the right pad to choose what a slide along it does on the trackpad picked in Edge sliders. The coloured strips are where a slide can start, to scale: one lights up while your finger is in it. Dashed edges are off."
-                : "Click an edge of the right pad to turn on edge sliders for the trackpad picked in Edge sliders, and to choose what a slide along that edge does."
+                : "Click an edge of the right pad to open its settings for the trackpad picked in Edge sliders. The switch there turns its edge sliders on."
             : "Put your fingers on the trackpad. The left pad shows the raw touch points the trackpad reports; the right pad shows them after your orientation and X/Y settings. When it's right, moving your finger \u{201C}up\u{201D} makes the dot on the right move up."
     }
 
