@@ -148,6 +148,26 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertEqual(shown(), widths, file: file, line: line)
     }
 
+    /// Clicks an edge of the right pad in the touch preview, which opens that edge's settings.
+    private func openInPreview(_ edge: String) {
+        let action = element("preview.settings.\(edge)")
+        if action.exists { return } // another click on the same edge closes them
+        click(element("preview.target.\(edge)"), until: { action.exists })
+    }
+
+    /// Closes an edge's settings opened from the touch preview.
+    private func closeInPreview() {
+        let toggle = element("preview.settings.on")
+        attempt("close the edge's settings", until: { !toggle.exists }) { app.typeKey(.escape, modifierFlags: []) }
+    }
+
+    /// Picks an edge's action in the settings opened from the touch preview.
+    private func chooseInPreview(_ title: String, for edge: String) {
+        openInPreview(edge)
+        let picker = element("preview.settings.\(edge)")
+        pick(title, in: picker, until: { picker.value as? String == title })
+    }
+
     /// Keeps a screenshot of the settings window in the test results.
     private func snapshot(_ name: String) {
         let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
@@ -458,7 +478,8 @@ final class SettingsWindowTests: XCTestCase {
         pick("Finder", in: add, until: { shownApp() == "Finder" })
         expectEdgeSliders(normal, fine: false, haptics: true) // starts as a copy
         choose("Undo / redo", for: "top")
-        choose("Seek in video", for: "bottom")
+        chooseInPreview("Seek in video", for: "bottom") // the edges shown are the app's, so a click there sets those
+        closeInPreview()
         XCTAssertTrue(element("preview.bottom").waitForExistence(timeout: 3), "the preview shows the app's edges")
         snapshot("edge-app-profile")
 
@@ -567,6 +588,31 @@ final class SettingsWindowTests: XCTestCase {
         }
     }
 
+    func testPreviewShowsTheCornerAreas() {
+        openSettings()
+        show("Gestures")
+        expectCorners(["Off", "Off", "Off", "Off"], of: "Magic Trackpad")
+        let bottomLeft = element("preview.bottomLeft"), topRight = element("preview.topRight")
+        XCTAssertFalse(bottomLeft.exists, "this corner is off")
+        choose("Mute", for: "bottomLeft", in: "cornerTaps")
+        XCTAssertTrue(bottomLeft.waitForExistence(timeout: 3))
+        XCTAssertFalse(topRight.exists, "this corner is off")
+        XCTAssertEqual(bottomLeft.label, "Bottom left corner area, 15 mm")
+        XCTAssertEqual(bottomLeft.frame.width, bottomLeft.frame.height, accuracy: 1)
+        choose("Play / pause", for: "topRight", in: "cornerTaps")
+        XCTAssertTrue(topRight.waitForExistence(timeout: 3))
+        XCTAssertLessThan(bottomLeft.frame.maxX, topRight.frame.minX)
+        XCTAssertGreaterThan(bottomLeft.frame.minY, topRight.frame.maxY)
+        snapshot("corner-area-preview")
+
+        expectCorners(["Off", "Off", "Off", "Off"], of: "Built‑in trackpad")
+        XCTAssertTrue(bottomLeft.waitForNonExistence(timeout: 3), "the corner is the other trackpad's")
+        expectCorners(["Off", "Play / pause", "Mute", "Off"], of: "Magic Trackpad")
+        XCTAssertTrue(bottomLeft.waitForExistence(timeout: 3))
+        show("Orientation")
+        XCTAssertTrue(bottomLeft.waitForNonExistence(timeout: 3), "only next to the corner settings")
+    }
+
     func testCornerOpensTheAppChosen() {
         openSettings()
         show("Gestures")
@@ -598,6 +644,96 @@ final class SettingsWindowTests: XCTestCase {
             snapshot("corner-open-app")
             expectCorners(["Off", "Off", "Off", "Off"], of: "Magic Trackpad")
         }
+    }
+
+    func testClickingAnEdgeInThePreviewSetsItUp() {
+        openSettings()
+        show("Gestures")
+        let edges = ["left", "right", "top", "bottom"]
+        let clickable = { edges.map { self.element("preview.target.\($0)").value as? String } }
+        let areas = { edges.filter { self.element("preview.\($0)").exists } }
+
+        // While the trackpad is off a click still opens the edge, with the switch that turns the trackpad on.
+        XCTAssertEqual(clickable(), ["Off", "Off", "Off", "Off"])
+        openInPreview("top")
+        XCTAssertFalse(element("preview.settings.top").isEnabled, "this trackpad is off")
+        flip("preview.settings.on")
+        XCTAssertTrue(element("preview.settings.top").isEnabled)
+        chooseInPreview("Zoom", for: "top")
+        XCTAssertTrue(eventually { areas() == ["left", "right", "top"] }, "\(areas())")
+        snapshot("preview-edge-settings")
+        closeInPreview()
+        chooseInPreview("Custom shortcuts", for: "bottom")
+        record(in: element("preview.settings.bottom.more"))
+        closeInPreview()
+        chooseInPreview("Off", for: "right")
+        closeInPreview()
+
+        showEdgeSliders(of: "Built‑in trackpad")
+        XCTAssertEqual(clickable(), ["Off", "Off", "Off", "Off"])
+        openInPreview("left")
+        flip("preview.settings.on")
+        chooseInPreview("Switch tabs", for: "left")
+        closeInPreview()
+        chooseInPreview("Undo / redo", for: "bottom")
+        closeInPreview()
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            expect("edgeSliders.builtIn", on: true)
+            expect("edgeSliders.external", on: true)
+            showEdgeSliders(of: "Magic Trackpad")
+            expectEdgeSliders(["Brightness", "Off", "Zoom", "Custom shortcuts"], fine: false, haptics: true)
+            XCTAssertEqual(element("edgeSliders.bottom.more").value as? String, "⇧⌘K")
+            XCTAssertEqual(clickable(), ["Brightness", "Off", "Zoom", "Custom shortcuts"])
+            XCTAssertTrue(eventually { areas() == ["left", "top", "bottom"] }, "\(areas())")
+            snapshot("preview-edges-magic-trackpad")
+            showEdgeSliders(of: "Built‑in trackpad")
+            expectEdgeSliders(["Switch tabs", "Volume", "Off", "Undo / redo"], fine: false, haptics: true)
+            XCTAssertEqual(clickable(), ["Switch tabs", "Volume", "Off", "Undo / redo"])
+            XCTAssertTrue(eventually { areas() == ["left", "right", "bottom"] }, "\(areas())")
+            snapshot("preview-edges-built-in")
+        }
+        openInPreview("left")
+        XCTAssertEqual(element("preview.settings.left").value as? String, "Switch tabs")
+    }
+
+    func testOneClickSwitchesToAnotherEdgeOrClosesIt() {
+        openSettings()
+        show("Gestures")
+        let left = element("preview.settings.left"), top = element("preview.settings.top"), target = element("preview.target.top")
+        openInPreview("left")
+        // Only a click that macOS cancelled, which leaves the left edge open, is repeated.
+        attempt("click the top edge", until: { !left.exists }) { target.click() }
+        XCTAssertTrue(top.waitForExistence(timeout: 2), "the same click opens the other edge")
+        attempt("click the top edge again", until: { !top.exists }) { target.click() }
+        pause(0.5)
+        XCTAssertFalse(top.exists, "it stays closed")
+    }
+
+    /// A corner belongs to the nearest edge, a click just outside the pad counts, and the middle does nothing.
+    func testPreviewEdgesDoNotCoverEachOther() {
+        openSettings()
+        show("Gestures")
+        element("preview.target.right").hover()
+        pause(0.5)
+        snapshot("preview-edge-hover")
+        let left = element("preview.target.left").frame, top = element("preview.target.top").frame
+        let window = app.windows.firstMatch
+        let clickAt = { (x: CGFloat, y: CGFloat) in
+            window.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: x - window.frame.minX, dy: y - window.frame.minY)).click()
+        }
+        // The targets reach a little outside the pad, and the strip inside them is 8 mm wide.
+        let corner = CGPoint(x: left.minX, y: top.minY)
+        for (edge, x, y) in [("left", 14, 24), ("top", 24, 14), ("left", 3, 60), ("top", 60, 3)] as [(String, CGFloat, CGFloat)] {
+            let settings = element("preview.settings.\(edge)")
+            attempt("click \(x), \(y) from the corner", until: { settings.exists }) { clickAt(corner.x + x, corner.y + y) }
+        }
+        closeInPreview()
+        clickAt(top.midX, left.midY)
+        pause(1)
+        XCTAssertFalse(element("preview.settings.on").exists, "the middle of the pad isn't an edge")
     }
 
     /// Up to 1.7.0 both trackpads shared everything but their on/off switch. Launch arguments stand in for

@@ -15,6 +15,12 @@ struct CornerTapTracker {
     private let longestTap = 0.3    // s a finger can stay down
     private let longestPause = 0.35 // s between lifting the finger and tapping again
 
+    /// The corner a point is in, if any: in mm from the centre of the pad as you see it.
+    static func corner(at p: (x: Double, y: Double), halfWidth: Double, halfHeight: Double) -> Corner? {
+        guard abs(p.x) > halfWidth - size, abs(p.y) > halfHeight - size else { return nil }
+        return Corner(isRight: p.x > 0, isBottom: p.y > 0)
+    }
+
     /// Feed every touch frame, with the trackpad's own `time` for it in seconds. Returns the corner once
     /// per double tap, as the second tap lifts. `transform` maps pad vectors to your frame.
     mutating func update(touching: [TouchPoint], widthMM: Double, heightMM: Double,
@@ -41,9 +47,7 @@ struct CornerTapTracker {
             // Half of the pad's size as you see it: its width and height trade places on a quarter turn.
             let w = transform.apply(widthMM, 0), h = transform.apply(0, heightMM)
             let halfWidth = (abs(w.x) + abs(h.x)) / 2, halfHeight = (abs(w.y) + abs(h.y)) / 2
-            if abs(p.x) > halfWidth - Self.size, abs(p.y) > halfHeight - Self.size {
-                touch = (t.id, Corner(isRight: p.x > 0, isBottom: p.y > 0), p, time)
-            }
+            if let corner = Self.corner(at: p, halfWidth: halfWidth, halfHeight: halfHeight) { touch = (t.id, corner, p, time) }
         }
         // A second finger, another finger or too much travel: not a tap, however it ends.
         if let touch, touching.count > 1 || t.id != touch.finger

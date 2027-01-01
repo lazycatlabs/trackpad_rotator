@@ -22,6 +22,13 @@ struct TrackpadRotatorApp: App {
                         // UI tests can't click the menu bar icon, so the window opens at launch for them.
                         openWindow(id: "main")
                     }
+                    if isUITesting {
+                        // They open on the screen in use, and XCTest can fail to take screenshots on any but the main one.
+                        try? await Task.sleep(for: .milliseconds(100)) // until the window is there
+                        let screen = NSScreen.screens[0].visibleFrame
+                        let top = NSPoint(x: screen.minX, y: screen.maxY) // room for the menus below
+                        for window in NSApp.windows where window.canBecomeMain { window.setFrameTopLeftPoint(top) }
+                    }
                 }
         }
         .menuBarExtraStyle(.window)
