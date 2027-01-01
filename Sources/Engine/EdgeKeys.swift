@@ -8,7 +8,11 @@ enum EdgeKeys {
     private static let soundUp = 0, soundDown = 1, brightnessUp = 2, brightnessDown = 3
     private static let next = 17, previous = 18, illuminationUp = 21, illuminationDown = 22
 
-    static func perform(_ setting: EdgeSetting, steps: Int, fine: Bool, haptic: Bool) {
+    /// Ticks wait for the trackpad here, not on the main thread, which has to keep the pointer moving.
+    private static let ticks = DispatchQueue(label: "com.lazycatlabs.trackpadrotator.ticks", qos: .userInteractive)
+
+    /// `hapticDevice` is the trackpad to tick on each step, or nil for no ticks.
+    static func perform(_ setting: EdgeSetting, steps: Int, fine: Bool, hapticDevice: Int32?) {
         let more = steps > 0
         for _ in 0..<abs(steps) {
             switch setting.action {
@@ -29,8 +33,16 @@ enum EdgeKeys {
                 guard let key = more ? setting.more : setting.less else { return }
                 press(Int(key.keyCode), CGEventFlags(rawValue: key.modifiers))
             }
-            // A tick on Force Touch trackpads, so each step can be felt.
-            if haptic { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+            // A tick on Force Touch trackpads, so each step can be felt. It goes straight to the trackpad: macOS
+            // drops most ticks sent through NSHapticFeedbackManager in quick succession.
+            if let hapticDevice {
+                ticks.async {
+                    if MTBTick(hapticDevice) { return }
+                    DispatchQueue.main.async {
+                        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                    }
+                }
+            }
         }
     }
 
