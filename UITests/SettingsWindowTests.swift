@@ -251,6 +251,23 @@ final class SettingsWindowTests: XCTestCase {
         snapshot("edge-keyboard-brightness")
     }
 
+    func testSwitchingAppsIsChosenAndKept() {
+        openSettings()
+        show("Gestures")
+        flip("edgeSliders.external")
+        choose("Switch apps", for: "bottom")
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            showEdgeSliders(of: "Magic Trackpad")
+            expectEdgeSliders(["Brightness", "Volume", "Off", "Switch apps"], fine: false, haptics: true)
+            showEdgeSliders(of: "Built‑in trackpad")
+            XCTAssertEqual(element("edgeSliders.bottom").value as? String, "Off", "the action is the other trackpad's")
+        }
+        showEdgeSliders(of: "Magic Trackpad")
+        snapshot("edge-switch-apps")
+    }
+
     func testCustomShortcutIsRecorded() {
         openSettings()
         show("Gestures")

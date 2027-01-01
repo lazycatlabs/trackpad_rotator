@@ -4,6 +4,8 @@ import AppKit
 enum EdgeSlideEvent {
     /// How many steps to move an edge's setting, with the settings and the index of the trackpad it's on.
     case step(EdgeSetting, Int, EdgeSliderSettings, device: Int32)
+    /// A slide that was switching apps is over, however it ended: let go of ⌘.
+    case endSwitchingApps
 }
 
 /// Recognises "one finger slides along an edge", with the action chosen for each edge in your frame.
@@ -12,12 +14,16 @@ enum EdgeSlideEvent {
 struct EdgeSliderTracker {
     /// What's being adjusted; pointer movement is held back while this is set.
     private(set) var active: EdgeSetting?
+    /// This slide has stepped through the app switcher, which stays open until the slide ends.
+    private(set) var isSwitchingApps = false
     /// The actions a slide could start: up/down on a side edge, sideways on the top or bottom.
     /// In a corner both are possible, and the direction of travel decides.
     private var vertical = EdgeSetting()
     private var horizontal = EdgeSetting()
     private var isVertical = false
     private var finger: Int32?
+    /// What the edges did when the finger landed.
+    private var landedOn: EdgeActions?
     private var start: (x: Double, y: Double)?
     private var anchor = 0.0
 
@@ -27,7 +33,7 @@ struct EdgeSliderTracker {
     static func stepLength(_ action: EdgeAction, fine: Bool) -> Double {
         switch action {
         case .off, .brightness, .volume, .keyboardBrightness: fine ? 2.5 : 5
-        case .seek, .zoom, .tabs, .undo, .custom: 10
+        case .seek, .zoom, .tabs, .apps, .undo, .custom: 10
         case .tracks: 25
         }
     }
@@ -36,9 +42,9 @@ struct EdgeSliderTracker {
     /// (positive is more), or nil. `transform` maps pad vectors to your frame.
     mutating func update(touching: [TouchPoint], widthMM: Double, heightMM: Double,
                          transform: AxisTransform, actions: EdgeActions, fine: Bool) -> (EdgeSetting, Int)? {
-        // One finger only; a second finger or a new finger starts over.
+        // One finger only; a second finger, a new finger or new settings for the edges start over.
         guard touching.count == 1, widthMM > 0, heightMM > 0,
-              finger == nil || finger == touching[0].id else {
+              finger == nil || (finger == touching[0].id && landedOn == actions) else {
             self = EdgeSliderTracker()
             return nil
         }
@@ -50,6 +56,7 @@ struct EdgeSliderTracker {
             let w = transform.apply(widthMM, 0), h = transform.apply(0, heightMM)
             let halfWidth = (abs(w.x) + abs(h.x)) / 2, halfHeight = (abs(w.y) + abs(h.y)) / 2
             finger = t.id
+            landedOn = actions
             self.start = p
             if p.x < -halfWidth + actions.left.width { vertical = actions.left }
             if p.x > halfWidth - actions.right.width { vertical = actions.right }
@@ -80,6 +87,7 @@ struct EdgeSliderTracker {
         let steps = Int(((isVertical ? -p.y : p.x) - anchor) / stepLength)
         guard steps != 0 else { return nil }
         anchor += Double(steps) * stepLength
+        if active.action == .apps { isSwitchingApps = true }
         return (active, active.isReversed ? -steps : steps)
     }
 }

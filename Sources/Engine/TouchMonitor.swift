@@ -54,6 +54,10 @@ final class TouchMonitor: Sendable {
     /// trackpad (covers trailing pointer events and tap-to-click movement).
     private let releaseGrace: CFAbsoluteTime = 0.12
 
+    /// How long a trackpad can go without a frame before a slide on it is over. Longer than `releaseGrace`:
+    /// a hiccup in the Bluetooth connection shouldn't open an app.
+    private let stallGrace: CFAbsoluteTime = 1
+
     private let devices: Locked<[Int32: DeviceSnapshot]>
     /// Called with `devices` locked, so that what each trackpad did arrives in the order it happened.
     private let onSlide: @Sendable (EdgeSlideEvent) -> Void
@@ -85,7 +89,32 @@ final class TouchMonitor: Sendable {
                 }
             }
         }
-        devices.set(map)
+        replaceDevices(with: map)
+    }
+
+    func replaceDevices(with new: [Int32: DeviceSnapshot]) {
+        devices.mutate { map in
+            if map.values.contains(where: \.edgeSlider.isSwitchingApps) { onSlide(.endSwitchingApps) }
+            map = new
+        }
+    }
+
+    /// Ends the slides on trackpads that stopped sending frames (unplugged, asleep): none will say the finger left.
+    /// Returns whether a slide is still switching apps.
+    func endStalledSlides(now: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()) -> Bool {
+        devices.mutate { map in
+            for (index, d) in map where d.edgeSlider.isSwitchingApps && now - d.lastTouch > stallGrace {
+                map[index]?.edgeSlider = EdgeSliderTracker()
+                onSlide(.endSwitchingApps)
+            }
+            return map.values.contains(where: \.edgeSlider.isSwitchingApps)
+        }
+    }
+
+    private func watchForStall() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            if self?.endStalledSlides() == true { self?.watchForStall() }
+        }
     }
 
     private func rescanIfNeeded() {
@@ -95,7 +124,7 @@ final class TouchMonitor: Sendable {
         }
     }
 
-    fileprivate func handle(index: Int32, touches: UnsafePointer<MTBTouch>?, count: Int32) {
+    func handle(index: Int32, touches: UnsafePointer<MTBTouch>?, count: Int32) {
         var points: [TouchPoint] = []
         if let touches, count > 0 {
             points.reserveCapacity(Int(count))
@@ -138,6 +167,7 @@ final class TouchMonitor: Sendable {
                 d.edgeSwipe = EdgeSwipeTracker()
             }
 
+            let wasSwitching = d.edgeSlider.isSwitchingApps
             let sliders = d.info.builtIn ? cfg.builtInEdgeSliders : cfg.externalEdgeSliders
             if cfg.enabled, d.isTrackpad, sliders.on {
                 // Only the trackpads being remapped are turned; the others sit the usual way.
@@ -149,6 +179,8 @@ final class TouchMonitor: Sendable {
             } else {
                 d.edgeSlider = EdgeSliderTracker()
             }
+            if wasSwitching, !d.edgeSlider.isSwitchingApps { onSlide(.endSwitchingApps) }
+            if !wasSwitching, d.edgeSlider.isSwitchingApps { watchForStall() }
             map[index] = d
             return (fired, landed)
         }
