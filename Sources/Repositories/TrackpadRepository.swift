@@ -15,6 +15,12 @@ final class TrackpadRepository {
     func devices() -> [DeviceSnapshot] { TouchMonitor.shared.snapshot() }
     func isTargetActive(_ target: DeviceTarget) -> Bool { TouchMonitor.shared.isTargetActive(target) }
 
+    /// Whether the microphone in use has a level an edge slider can set. `-noMicrophoneLevel` lets the UI tests see one without.
+    func microphoneIsAdjustable() async -> Bool {
+        if isUITesting, ProcessInfo.processInfo.arguments.contains("-noMicrophoneLevel") { return false }
+        return await Task.detached { MicrophoneLevel.isAdjustable }.value // can block, so not on the main thread
+    }
+
     var tapRunning: Bool { EventTapController.shared.isRunning }
     func startTap() { EventTapController.shared.start() }
 }

@@ -3,11 +3,13 @@ import SwiftUI
 /// Sliders on the trackpad's edges: on which trackpads, and what each edge does on the one picked.
 struct EdgeSliderSection: View {
     @Environment(SettingsViewModel.self) private var settings
+    @Environment(StatusViewModel.self) private var status
 
     var body: some View {
         @Bindable var settings = settings
         let shown = $settings.shownEdgeSliders
         let edges = shown[app: settings.shownEdgeApp]
+        let setsMicrophone = edges.wrappedValue.contains(.microphone)
         VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(spacing: Spacing.xxl) {
                 Toggle("Built‑in trackpad", isOn: $settings.config.builtInEdgeSliders.on)
@@ -30,6 +32,13 @@ struct EdgeSliderSection: View {
                     EdgeRow(title: "Right", identifier: "edgeSliders.right", setting: edges.right)
                     EdgeRow(title: "Top", identifier: "edgeSliders.top", sideways: true, setting: edges.top)
                     EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", sideways: true, setting: edges.bottom)
+                    if setsMicrophone, !status.microphoneIsAdjustable {
+                        Text("The microphone in use has no level control, so Microphone level does nothing.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("edgeSliders.noMicrophoneLevel")
+                    }
                 }
                 HStack(spacing: Spacing.md) {
                     Toggle("Haptic feedback on each step", isOn: shown.haptics)
@@ -44,7 +53,7 @@ struct EdgeSliderSection: View {
                     .help("How strong the haptic feedback is")
                     .accessibilityIdentifier("edgeSliders.hapticStrength")
                 }
-                Toggle("Fine steps for volume and brightness", isOn: shown.fine)
+                Toggle("Fine steps for volume, brightness and mic", isOn: shown.fine)
                     .toggleStyle(.checkbox)
                     .accessibilityIdentifier("edgeSliders.fine")
             }
@@ -60,6 +69,7 @@ struct EdgeSliderSection: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: setsMicrophone) { if setsMicrophone { await status.watchMicrophone() } }
     }
 }
 
@@ -210,10 +220,12 @@ private extension EdgeAction {
         case .brightness: "Brightness"
         case .volume: "Volume"
         case .keyboardBrightness: "Keyboard brightness"
+        case .microphone: "Microphone level"
         case .tracks: "Previous / next track"
         case .seek: "Seek in video"
         case .zoom: "Zoom"
         case .tabs: "Switch tabs"
+        case .apps: "Switch apps"
         case .undo: "Undo / redo"
         case .custom: "Custom shortcuts"
         }
