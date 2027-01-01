@@ -54,8 +54,17 @@ final class TouchMonitor: Sendable {
     /// trackpad (covers trailing pointer events and tap-to-click movement).
     private let releaseGrace: CFAbsoluteTime = 0.12
 
-    private let devices = Locked<[Int32: DeviceSnapshot]>([:])
+    private let devices: Locked<[Int32: DeviceSnapshot]>
+    /// Called with `devices` locked, so that what each trackpad did arrives in the order it happened.
+    private let onSlide: @Sendable (EdgeSlideEvent) -> Void
     var available: Bool { MTBAvailable() }
+
+    init(devices: [Int32: DeviceSnapshot] = [:], onSlide: @escaping @Sendable (EdgeSlideEvent) -> Void = { event in
+        DispatchQueue.main.async { MainActor.assumeIsolated { EdgeKeys.perform(event) } }
+    }) {
+        self.devices = Locked(devices)
+        self.onSlide = onSlide
+    }
 
     func start() {
         guard available else { return }
@@ -98,8 +107,8 @@ final class TouchMonitor: Sendable {
         let now = CFAbsoluteTimeGetCurrent()
         let cfg = SettingsRepository.engine.get()
         let edgeSwipeOn = cfg.remaps && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
-        let (openNotificationCenter, slide, landed) = devices.mutate { map -> (Bool, (EdgeSetting, Int, EdgeSliderSettings)?, Bool) in
-            guard var d = map[index] else { return (false, nil, false) }
+        let (openNotificationCenter, landed) = devices.mutate { map -> (Bool, Bool) in
+            guard var d = map[index] else { return (false, false) }
             d.touches = points
             let touching = points.filter(\.isTouching)
             if !touching.isEmpty { d.lastTouch = now }
@@ -129,34 +138,25 @@ final class TouchMonitor: Sendable {
                 d.edgeSwipe = EdgeSwipeTracker()
             }
 
-            var slide: (EdgeSetting, Int, EdgeSliderSettings)?
             let sliders = d.info.builtIn ? cfg.builtInEdgeSliders : cfg.externalEdgeSliders
             if cfg.enabled, d.isTrackpad, sliders.on {
                 // Only the trackpads being remapped are turned; the others sit the usual way.
                 let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
                 if let (setting, steps) = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
                                                               transform: transform, actions: sliders.actions, fine: sliders.fine) {
-                    slide = (setting, steps, sliders)
+                    onSlide(.step(setting, steps, sliders, device: index))
                 }
             } else {
                 d.edgeSlider = EdgeSliderTracker()
             }
             map[index] = d
-            return (fired, slide, landed)
+            return (fired, landed)
         }
         if landed, cfg.remaps, cfg.applyToPointer, !cfg.transform.isIdentity {
             DispatchQueue.main.async { MainActor.assumeIsolated { EventTapController.shared.fingerDown() } }
         }
         if openNotificationCenter {
             DispatchQueue.main.async { NotificationCenterUI.open() }
-        }
-        if let (setting, steps, sliders) = slide {
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    EdgeKeys.perform(setting, steps: steps, fine: sliders.fine,
-                                     haptic: sliders.haptics ? (index, sliders.hapticStrength) : nil)
-                }
-            }
         }
     }
 

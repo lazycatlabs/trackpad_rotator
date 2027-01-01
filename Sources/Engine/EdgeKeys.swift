@@ -11,6 +11,13 @@ enum EdgeKeys {
     /// Ticks wait for the trackpad here, not on the main thread, which has to keep the pointer moving.
     private static let ticks = DispatchQueue(label: "com.lazycatlabs.trackpadrotator.ticks", qos: .userInteractive)
 
+    static func perform(_ event: EdgeSlideEvent) {
+        switch event {
+        case let .step(setting, steps, sliders, device):
+            perform(setting, steps: steps, fine: sliders.fine, haptic: sliders.haptics ? (device, sliders.hapticStrength) : nil)
+        }
+    }
+
     /// `haptic` is the trackpad to tick on each step and how hard, or nil for no ticks.
     static func perform(_ setting: EdgeSetting, steps: Int, fine: Bool, haptic: (device: Int32, strength: HapticStrength)?) {
         let more = steps > 0

@@ -1,5 +1,11 @@
 import AppKit
 
+/// What a slide asks for, in the order it happened.
+enum EdgeSlideEvent {
+    /// How many steps to move an edge's setting, with the settings and the index of the trackpad it's on.
+    case step(EdgeSetting, Int, EdgeSliderSettings, device: Int32)
+}
+
 /// Recognises "one finger slides along an edge", with the action chosen for each edge in your frame.
 /// Up is more on the left and right edges, right is more on the top and bottom ones, unless the edge
 /// is reversed. Each step is one press of the matching key (see `EdgeKeys`) and a haptic tick.
