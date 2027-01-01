@@ -182,6 +182,7 @@ private extension EdgeAction {
         case .seek: "Seek in video"
         case .zoom: "Zoom"
         case .tabs: "Switch tabs"
+        case .apps: "Switch apps"
         case .undo: "Undo / redo"
         case .custom: "Custom shortcuts"
         }

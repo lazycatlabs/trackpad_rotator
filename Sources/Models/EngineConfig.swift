@@ -73,7 +73,7 @@ struct AxisTransform: Equatable {
 
 /// What sliding one finger along an edge does.
 enum EdgeAction: String, CaseIterable, Identifiable, Codable {
-    case off, brightness, volume, keyboardBrightness, microphone, tracks, seek, zoom, tabs, undo, custom
+    case off, brightness, volume, keyboardBrightness, microphone, tracks, seek, zoom, tabs, apps, undo, custom
 
     var id: Self { self }
 }

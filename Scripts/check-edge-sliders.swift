@@ -105,6 +105,7 @@ enum EdgeSliderCheck {
         precondition(MicrophoneLevel.stepped([0.05, 0.02], up: false, fine: false) == [0, 0])
         precondition(MicrophoneLevel.stepped([0, 0], up: true, fine: false) == [0.0625, 0.0625])
         checkMicrophones()
+        precondition(steps(.apps) == steps(.tabs))
 
         // An edge's speed changes how many steps the same slide takes, and reversing it only their direction.
         for action in EdgeAction.allCases where action != .off {
@@ -150,7 +151,117 @@ enum EdgeSliderCheck {
         c.externalEdgeSliders.on = false
         c.builtInEdgeSliders.on = true
         precondition(!c.remaps)
+
+        checkSwitchingAppsEnds()
         print("Edge sliders OK")
+    }
+
+    /// However a slide that switches apps ends, the app's own touch monitor says so exactly once, after the slide's
+    /// steps: until then ⌘ is held down.
+    static func checkSwitchingAppsEnds() {
+        func config(_ left: EdgeSetting = .init(action: .apps)) -> EngineConfig {
+            var c = EngineConfig()
+            c.externalEdgeSliders = EdgeSliderSettings(on: true, actions: EdgeActions(left: left))
+            return c
+        }
+        func pad(_ index: Int32) -> [Int32: DeviceSnapshot] {
+            [index: DeviceSnapshot(info: MTBDeviceInfo(index: index, builtIn: false, familyID: 0, width: Int32(width * 100),
+                                                       height: Int32(height * 100), senderID: 0))]
+        }
+        /// A monitor with one Magic Trackpad, and what it reported: a number of steps, or "end".
+        func start(_ config: EngineConfig) -> (TouchMonitor, Locked<[String]>) {
+            SettingsRepository.engine.set(config)
+            let log = Locked<[String]>([])
+            return (TouchMonitor(devices: pad(0)) { event in
+                switch event {
+                case let .step(setting, steps, _, device): log.mutate { $0.append("\(setting.action) \(steps) on \(device)") }
+                case .endSwitchingApps: log.mutate { $0.append("end") }
+                }
+            }, log)
+        }
+        func finger(_ id: Int32 = 1, at mm: Double, state: Int32 = 4) -> MTBTouch {
+            MTBTouch(identifier: id, state: state, x: 0.01, y: Float(0.1 + mm / height), size: 1, angle: 0)
+        }
+        func frame(_ monitor: TouchMonitor, _ fingers: MTBTouch..., on index: Int32 = 0) {
+            monitor.handle(index: index, touches: fingers, count: Int32(fingers.count))
+        }
+        /// One finger up the left edge, in mm from where it landed.
+        func slide(_ monitor: TouchMonitor, _ travel: ClosedRange<Int>, on index: Int32 = 0) {
+            for mm in travel { frame(monitor, finger(at: Double(mm)), on: index) }
+        }
+        let now = CFAbsoluteTimeGetCurrent
+
+        let endings: [(String, (TouchMonitor) -> Void)] = [
+            ("the finger lifts", { frame($0) }),
+            ("the finger is lifting", { frame($0, finger(at: 36, state: 6)) }),
+            ("a second finger lands", { frame($0, finger(at: 36), finger(2, at: 10)) }),
+            ("another finger replaces it", { frame($0, finger(2, at: 36)) }),
+            ("the frames stop", { precondition(!$0.endStalledSlides(now: now() + 2)) }),
+            ("the trackpads are listed again", { $0.replaceDevices(with: pad(0)) }),
+            ("the trackpad is gone", { $0.replaceDevices(with: [:]) }),
+            ("the edge sliders are turned off", {
+                SettingsRepository.engine.mutate { $0.externalEdgeSliders.on = false }
+                slide($0, 36...36)
+            }),
+            ("the app is turned off", {
+                SettingsRepository.engine.mutate { $0.enabled = false }
+                slide($0, 36...36)
+            }),
+            ("the edge gets another action", {
+                SettingsRepository.engine.mutate { $0.externalEdgeSliders.actions.left.action = .volume }
+                slide($0, 36...36)
+            }),
+            ("the edge is turned off", {
+                SettingsRepository.engine.mutate { $0.externalEdgeSliders.actions.left.action = .off }
+                slide($0, 36...36)
+            }),
+        ]
+        let steps = ["apps 1 on 0", "apps 1 on 0", "apps 1 on 0"] // 3 mm to know it's a slide, then one per 10 mm
+        for (name, end) in endings {
+            let (monitor, log) = start(config())
+            slide(monitor, 0...35)
+            precondition(monitor.endStalledSlides(now: now() + 0.5) && log.get() == steps, "before \(name): \(log.get())")
+            end(monitor)
+            precondition(log.get() == steps + ["end"], "\(name): \(log.get())")
+            // Nothing that comes later ends it again.
+            frame(monitor)
+            precondition(!monitor.endStalledSlides(now: now() + 9))
+            monitor.replaceDevices(with: pad(0))
+            precondition(log.get() == steps + ["end"], "after \(name): \(log.get())")
+            // The next slide has an end of its own.
+            SettingsRepository.engine.set(config(.init(action: .apps, reversed: true)))
+            slide(monitor, 0...15)
+            frame(monitor)
+            precondition(log.get() == steps + ["end", "apps -1 on 0", "end"], "next slide, \(name): \(log.get())")
+
+            // A slide that hasn't moved to another app yet, or does something else, holds nothing to let go of.
+            for (setting, mm) in [(EdgeSetting(action: .apps), 9), (EdgeSetting(action: .tabs), 35)] {
+                let (monitor, log) = start(config(setting))
+                slide(monitor, 0...mm)
+                precondition(!monitor.endStalledSlides(now: now()))
+                end(monitor)
+                frame(monitor)
+                precondition(!log.get().contains("end"), "\(setting.action) for \(mm) mm, \(name): \(log.get())")
+            }
+        }
+
+        // With slides on two trackpads at once, ⌘ stays down until both are over, one by one or together.
+        func startOnTwo() -> (TouchMonitor, Locked<[String]>) {
+            let (monitor, log) = start(config())
+            monitor.replaceDevices(with: pad(0).merging(pad(1)) { first, _ in first })
+            slide(monitor, 0...15)
+            slide(monitor, 0...15, on: 1)
+            return (monitor, log)
+        }
+        let both = ["apps 1 on 0", "apps 1 on 1"]
+        let (lifted, liftedLog) = startOnTwo()
+        frame(lifted)
+        precondition(liftedLog.get() == both, "one finger lifted: \(liftedLog.get())")
+        frame(lifted, on: 1)
+        precondition(liftedLog.get() == both + ["end"], "both lifted: \(liftedLog.get())")
+        let (stalled, stalledLog) = startOnTwo()
+        precondition(!stalled.endStalledSlides(now: now() + 2))
+        precondition(stalledLog.get() == both + ["end"], "both stalled: \(stalledLog.get())")
     }
 
     /// Microphones that don't just take the level they're given.

@@ -64,7 +64,10 @@ final class EventTapController {
         ) { [weak self] _ in MainActor.assumeIsolated { self?.refreshDisplays() } }
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
-        ) { _ in CGAssociateMouseAndMouseCursorPosition(1) }
+        ) { _ in
+            CGAssociateMouseAndMouseCursorPosition(1)
+            MainActor.assumeIsolated { EdgeKeys.letGoOfCommand() }
+        }
 
         // Pointer: as early as possible, so the cursor can be repositioned before it's drawn.
         let pointerTypes: [CGEventType] = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]

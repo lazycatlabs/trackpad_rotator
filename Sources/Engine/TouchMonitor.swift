@@ -54,8 +54,21 @@ final class TouchMonitor: Sendable {
     /// trackpad (covers trailing pointer events and tap-to-click movement).
     private let releaseGrace: CFAbsoluteTime = 0.12
 
-    private let devices = Locked<[Int32: DeviceSnapshot]>([:])
+    /// How long a trackpad can go without a frame before a slide on it is over. Longer than `releaseGrace`:
+    /// a hiccup in the Bluetooth connection shouldn't open an app.
+    private let stallGrace: CFAbsoluteTime = 1
+
+    private let devices: Locked<[Int32: DeviceSnapshot]>
+    /// Called with `devices` locked, so that what each trackpad did arrives in the order it happened.
+    private let onSlide: @Sendable (EdgeSlideEvent) -> Void
     var available: Bool { MTBAvailable() }
+
+    init(devices: [Int32: DeviceSnapshot] = [:], onSlide: @escaping @Sendable (EdgeSlideEvent) -> Void = { event in
+        DispatchQueue.main.async { MainActor.assumeIsolated { EdgeKeys.perform(event) } }
+    }) {
+        self.devices = Locked(devices)
+        self.onSlide = onSlide
+    }
 
     func start() {
         guard available else { return }
@@ -76,7 +89,32 @@ final class TouchMonitor: Sendable {
                 }
             }
         }
-        devices.set(map)
+        replaceDevices(with: map)
+    }
+
+    func replaceDevices(with new: [Int32: DeviceSnapshot]) {
+        devices.mutate { map in
+            if map.values.contains(where: \.edgeSlider.isSwitchingApps) { onSlide(.endSwitchingApps) }
+            map = new
+        }
+    }
+
+    /// Ends the slides on trackpads that stopped sending frames (unplugged, asleep): none will say the finger left.
+    /// Returns whether a slide is still switching apps.
+    func endStalledSlides(now: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()) -> Bool {
+        devices.mutate { map in
+            let stalled = map.filter { $1.edgeSlider.isSwitchingApps && now - $1.lastTouch > stallGrace }.keys
+            for index in stalled { map[index]?.edgeSlider = EdgeSliderTracker() }
+            let isSwitching = map.values.contains(where: \.edgeSlider.isSwitchingApps)
+            if !stalled.isEmpty, !isSwitching { onSlide(.endSwitchingApps) }
+            return isSwitching
+        }
+    }
+
+    private func watchForStall() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            if self?.endStalledSlides() == true { self?.watchForStall() }
+        }
     }
 
     private func rescanIfNeeded() {
@@ -86,7 +124,7 @@ final class TouchMonitor: Sendable {
         }
     }
 
-    fileprivate func handle(index: Int32, touches: UnsafePointer<MTBTouch>?, count: Int32) {
+    func handle(index: Int32, touches: UnsafePointer<MTBTouch>?, count: Int32) {
         var points: [TouchPoint] = []
         if let touches, count > 0 {
             points.reserveCapacity(Int(count))
@@ -98,8 +136,8 @@ final class TouchMonitor: Sendable {
         let now = CFAbsoluteTimeGetCurrent()
         let cfg = SettingsRepository.engine.get()
         let edgeSwipeOn = cfg.remaps && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
-        let (openNotificationCenter, slide, landed) = devices.mutate { map -> (Bool, (EdgeSetting, Int, EdgeSliderSettings)?, Bool) in
-            guard var d = map[index] else { return (false, nil, false) }
+        let (openNotificationCenter, landed) = devices.mutate { map -> (Bool, Bool) in
+            guard var d = map[index] else { return (false, false) }
             d.touches = points
             let touching = points.filter(\.isTouching)
             if !touching.isEmpty { d.lastTouch = now }
@@ -129,34 +167,29 @@ final class TouchMonitor: Sendable {
                 d.edgeSwipe = EdgeSwipeTracker()
             }
 
-            var slide: (EdgeSetting, Int, EdgeSliderSettings)?
+            let wasSwitching = d.edgeSlider.isSwitchingApps
             let sliders = d.info.builtIn ? cfg.builtInEdgeSliders : cfg.externalEdgeSliders
             if cfg.enabled, d.isTrackpad, sliders.on {
                 // Only the trackpads being remapped are turned; the others sit the usual way.
                 let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
                 if let (setting, steps) = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
                                                               transform: transform, actions: sliders.actions, fine: sliders.fine) {
-                    slide = (setting, steps, sliders)
+                    onSlide(.step(setting, steps, sliders, device: index))
                 }
             } else {
                 d.edgeSlider = EdgeSliderTracker()
             }
+            if !wasSwitching, d.edgeSlider.isSwitchingApps { watchForStall() }
             map[index] = d
-            return (fired, slide, landed)
+            // ⌘ is shared: a slide on another trackpad can still be switching.
+            if wasSwitching, !map.values.contains(where: \.edgeSlider.isSwitchingApps) { onSlide(.endSwitchingApps) }
+            return (fired, landed)
         }
         if landed, cfg.remaps, cfg.applyToPointer, !cfg.transform.isIdentity {
             DispatchQueue.main.async { MainActor.assumeIsolated { EventTapController.shared.fingerDown() } }
         }
         if openNotificationCenter {
             DispatchQueue.main.async { NotificationCenterUI.open() }
-        }
-        if let (setting, steps, sliders) = slide {
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    EdgeKeys.perform(setting, steps: steps, fine: sliders.fine,
-                                     haptic: sliders.haptics ? (index, sliders.hapticStrength) : nil)
-                }
-            }
         }
     }
 
