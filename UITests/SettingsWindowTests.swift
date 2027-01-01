@@ -478,7 +478,8 @@ final class SettingsWindowTests: XCTestCase {
         pick("Finder", in: add, until: { shownApp() == "Finder" })
         expectEdgeSliders(normal, fine: false, haptics: true) // starts as a copy
         choose("Undo / redo", for: "top")
-        choose("Seek in video", for: "bottom")
+        chooseInPreview("Seek in video", for: "bottom") // the edges shown are the app's, so a click there sets those
+        closeInPreview()
         XCTAssertTrue(element("preview.bottom").waitForExistence(timeout: 3), "the preview shows the app's edges")
         snapshot("edge-app-profile")
 
