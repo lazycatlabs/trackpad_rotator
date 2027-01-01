@@ -179,6 +179,17 @@ extension EdgeSliderSettings {
     }
 }
 
+/// A corner of the trackpad, as you see it after the rotation.
+enum Corner: String, CaseIterable, Identifiable {
+    case topLeft, topRight, bottomLeft, bottomRight
+
+    var id: Self { self }
+
+    init(isRight: Bool, isBottom: Bool) {
+        self = isBottom ? (isRight ? .bottomRight : .bottomLeft) : (isRight ? .topRight : .topLeft)
+    }
+}
+
 struct EngineConfig: Equatable {
     var enabled = true
     var transform = AxisTransform()

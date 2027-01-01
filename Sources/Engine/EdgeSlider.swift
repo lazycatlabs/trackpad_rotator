@@ -15,7 +15,7 @@ struct EdgeSliderTracker {
     private var start: (x: Double, y: Double)?
     private var anchor = 0.0
 
-    private let decideAfter = 3.0 // mm of travel before it's known whether this is a slide
+    static let decideAfter = 3.0 // mm of travel before it's known whether this is a slide
 
     /// Millimetres of travel per step: longer where one step too many is annoying.
     static func stepLength(_ action: EdgeAction, fine: Bool) -> Double {
@@ -55,7 +55,7 @@ struct EdgeSliderTracker {
 
         guard let active else {
             let dx = p.x - start.x, dy = p.y - start.y
-            guard hypot(dx, dy) >= decideAfter else { return nil }
+            guard hypot(dx, dy) >= Self.decideAfter else { return nil }
             if vertical.action != .off, abs(dy) > 2 * abs(dx) {
                 self.active = vertical
                 isVertical = true

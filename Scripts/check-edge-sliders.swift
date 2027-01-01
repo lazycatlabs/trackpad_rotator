@@ -1,4 +1,4 @@
-// Checks the edge slider's logic without a trackpad. Run with Scripts/check-edge-sliders.sh.
+// Checks the edge sliders' and corner taps' logic without a trackpad. Run with Scripts/check-edge-sliders.sh.
 
 import Foundation
 
@@ -15,11 +15,7 @@ enum EdgeSliderCheck {
         for i in 0...50 {
             let k = Double(i) / 50
             let want = (x: from.0 + (to.0 - from.0) * k, y: from.1 + (to.1 - from.1) * k)
-            // Back into the pad's frame: the transform is orthogonal, so its inverse is its transpose.
-            let ex = transform.apply(1, 0), ey = transform.apply(0, 1)
-            let pad = (x: want.x * ex.x + want.y * ex.y, y: want.x * ey.x + want.y * ey.y)
-            let touch = TouchPoint(id: 1, state: 4, x: Float(pad.x + 0.5), y: Float(0.5 - pad.y), size: 1)
-            if let (a, steps) = tracker.update(touching: [touch], widthMM: width, heightMM: height,
+            if let (a, steps) = tracker.update(touching: [touch(at: want, transform)], widthMM: width, heightMM: height,
                                                transform: transform, actions: actions, fine: fine) {
                 action = a.action
                 total += steps
@@ -28,12 +24,105 @@ enum EdgeSliderCheck {
         return (action, total)
     }
 
+    /// A finger at a point in *your* frame, as the pad reports it.
+    static func touch(at p: (x: Double, y: Double), _ transform: AxisTransform, id: Int32 = 1) -> TouchPoint {
+        // Back into the pad's frame: the transform is orthogonal, so its inverse is its transpose.
+        let ex = transform.apply(1, 0), ey = transform.apply(0, 1)
+        let pad = (x: p.x * ex.x + p.y * ex.y, y: p.x * ey.x + p.y * ey.y)
+        return TouchPoint(id: id, state: 4, x: Float(pad.x + 0.5), y: Float(0.5 - pad.y), size: 1)
+    }
+
+    /// One touch: where it lands (in your frame, as shares from the centre), how long it stays, how long after
+    /// the previous one lifted it lands, where it has moved to when it lifts, and whether a second finger joins.
+    struct Tap {
+        var at: (x: Double, y: Double)
+        var lasts = 0.1, pause = 0.15
+        var to: (x: Double, y: Double)?
+        var secondFinger = false
+    }
+
+    /// Feeds the same touches to a corner tap and an edge slider tracker, as the app does.
+    /// Returns the double tapped corners and the slider's steps.
+    static func run(_ taps: [Tap], _ transform: AxisTransform, _ actions: EdgeActions) -> ([Corner], Int) {
+        var corners = CornerTapTracker(), slider = EdgeSliderTracker()
+        var fired: [Corner] = [], steps = 0
+        var time = 1000.0
+        func feed(_ touching: [TouchPoint]) {
+            if let corner = corners.update(touching: touching, widthMM: width, heightMM: height,
+                                           transform: transform, time: time) { fired.append(corner) }
+            if let (_, n) = slider.update(touching: touching, widthMM: width, heightMM: height,
+                                          transform: transform, actions: actions, fine: true) { steps += n }
+        }
+        for (i, tap) in taps.enumerated() {
+            time += tap.pause
+            let frames = Int((tap.lasts / 0.008).rounded()), to = tap.to ?? tap.at, start = time
+            for f in 0...frames {
+                let k = Double(f) / Double(frames)
+                time = start + tap.lasts * k
+                // Every touch gets a new id, like on a real pad.
+                var touching = [touch(at: (tap.at.x + (to.x - tap.at.x) * k, tap.at.y + (to.y - tap.at.y) * k), transform, id: Int32(i))]
+                if tap.secondFinger, f > 2, f < frames - 2 { touching.append(touch(at: (0, 0), transform, id: 99)) }
+                feed(touching)
+            }
+            feed([])
+        }
+        return (fired, steps)
+    }
+
+    static func checkCornerTaps(_ t: AxisTransform, _ actions: EdgeActions) {
+        // The pad's size as you see it, to turn millimetres into shares of it.
+        let turned = abs(t.apply(1, 0).x) < 0.5
+        let w = turned ? height : width, h = turned ? width : height
+        for corner in Corner.allCases {
+            let right = corner == .topRight || corner == .bottomRight ? 1.0 : -1
+            let bottom = corner == .bottomLeft || corner == .bottomRight ? 1.0 : -1
+            /// A point this many mm in from the corner's two edges.
+            func inside(_ x: Double, _ y: Double) -> (x: Double, y: Double) { (right * (0.5 - x / w), bottom * (0.5 - y / h)) }
+            func expect(_ name: String, _ taps: [Tap], _ fired: [Corner]) {
+                let got = run(taps, t, actions)
+                precondition(got.0 == fired, "\(name), \(corner), \(t): got \(got.0)")
+                precondition(got.1 == 0, "\(name), \(corner), \(t): a tap moved the edge slider by \(got.1)")
+            }
+            let p = inside(5, 5), middle = (x: 0.0, y: 0.0)
+            expect("double tap", [Tap(at: p), Tap(at: p)], [corner])
+            expect("double tap a little apart", [Tap(at: p), Tap(at: inside(12, 9), to: inside(11, 10))], [corner])
+            expect("double tap at 14 mm", [Tap(at: inside(14, 14)), Tap(at: inside(14, 14))], [corner])
+            expect("16 mm from one edge", [Tap(at: inside(16, 5)), Tap(at: inside(16, 5))], [])
+            expect("16 mm from the other edge", [Tap(at: inside(5, 16)), Tap(at: inside(5, 16))], [])
+            expect("one tap", [Tap(at: p)], [])
+            expect("triple tap", [Tap(at: p), Tap(at: p), Tap(at: p)], [corner])
+            expect("two double taps", [Tap(at: p), Tap(at: p), Tap(at: p), Tap(at: p)], [corner, corner])
+            for other in [inside(w - 5, 5), inside(5, h - 5), inside(w - 5, h - 5), middle] {
+                expect("second tap elsewhere", [Tap(at: p), Tap(at: other)], [])
+                expect("a tap elsewhere in between", [Tap(at: p), Tap(at: other, lasts: 0.05, pause: 0.05), Tap(at: p, pause: 0.05)], [])
+            }
+            expect("too slow", [Tap(at: p), Tap(at: p, pause: 0.4)], [])
+            expect("too slow, then in time", [Tap(at: p), Tap(at: p, pause: 0.4), Tap(at: p)], [corner])
+            expect("first too long", [Tap(at: p, lasts: 0.35), Tap(at: p)], [])
+            expect("second too long", [Tap(at: p), Tap(at: p, lasts: 0.35)], [])
+            expect("two fingers first", [Tap(at: p, secondFinger: true), Tap(at: p)], [])
+            expect("two fingers second", [Tap(at: p), Tap(at: p, secondFinger: true)], [])
+            // Along the diagonal, so it isn't a slide either.
+            expect("moved", [Tap(at: p), Tap(at: p, to: inside(9, 9))], [])
+            expect("moved first", [Tap(at: p, to: inside(9, 9)), Tap(at: p)], [])
+
+            // A slide that starts in the corner still slides, also right after a tap, and is never a tap.
+            for far in [inside(5, h / 2), inside(w / 2, 5)] {
+                for taps in [[Tap(at: p, lasts: 0.25, to: far)], [Tap(at: p), Tap(at: p, lasts: 0.25, to: far)]] {
+                    let (fired, steps) = run(taps, t, actions)
+                    precondition(fired.isEmpty && steps != 0, "slide from \(corner), \(t): got \(fired), \(steps) steps")
+                }
+            }
+        }
+    }
+
     static func main() {
         let all = EdgeActions(left: .init(action: .brightness), right: .init(action: .volume),
                               top: .init(action: .volume), bottom: .init(action: .brightness))
         var transforms = Rotation.allCases.map { AxisTransform(rotation: $0) }
         transforms.append(AxisTransform(rotation: .cw90, swapXY: true, invertX: true))
         for t in transforms {
+            checkCornerTaps(t, all)
             func expect(_ name: String, _ got: (EdgeAction?, Int), _ action: EdgeAction?, _ sign: Int) {
                 precondition(got.0 == action && got.1.signum() == sign, "\(name), \(t): got \(got)")
             }
@@ -126,6 +215,6 @@ enum EdgeSliderCheck {
         c.externalEdgeSliders.on = false
         c.builtInEdgeSliders.on = true
         precondition(!c.remaps)
-        print("Edge sliders OK")
+        print("Edge sliders and corner taps OK")
     }
 }
