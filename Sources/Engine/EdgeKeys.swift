@@ -52,6 +52,10 @@ enum EdgeKeys {
             press(Int(key.keyCode), CGEventFlags(rawValue: key.modifiers))
         case .openApp:
             guard let app = setting.app else { return }
+            guard (try? app.checkResourceIsReachable()) == true else { // moved or deleted: no tick either
+                log.error("no app at \(app.path, privacy: .private)")
+                return
+            }
             NSWorkspace.shared.openApplication(at: app, configuration: .init()) { _, error in
                 if let error { log.error("couldn't open \(app.path, privacy: .private): \(error.localizedDescription, privacy: .private)") }
             }
