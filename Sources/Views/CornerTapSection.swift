@@ -63,6 +63,7 @@ private struct CornerRow: View {
 
 /// A button that shows an app and, once clicked, asks for another one.
 private struct AppPicker: View {
+    @Environment(SettingsViewModel.self) private var settings
     var identifier: String
     @Binding var app: URL?
 
@@ -94,7 +95,12 @@ private struct AppPicker: View {
         panel.allowedContentTypes = [.application]
         panel.directoryURL = app?.deletingLastPathComponent() ?? URL(filePath: "/Applications")
         NSApp.activate(ignoringOtherApps: true)
-        panel.begin { if $0 == .OK, let url = panel.url { app = url } }
+        let builtIn = settings.showsBuiltInEdgeSliders
+        panel.begin {
+            guard $0 == .OK, let url = panel.url else { return }
+            settings.showsBuiltInEdgeSliders = builtIn // `app` is the shown trackpad's, which may be the other one by now
+            app = url
+        }
     }
 }
 

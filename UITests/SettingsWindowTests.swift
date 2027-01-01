@@ -632,6 +632,7 @@ final class SettingsWindowTests: XCTestCase {
             pause(1) // while its sheet slides in
             app.typeText("/System/Applications/Calculator.app\n")
         }
+        select("Magic Trackpad", in: "cornerTaps.device") // the app is still for the trackpad it was asked for
         click(open, until: { !panel.exists })
         for relaunched in [false, true] {
             if relaunched { relaunch("-keepSettings") }
