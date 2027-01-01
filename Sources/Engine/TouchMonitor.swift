@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 struct TouchPoint: Identifiable {
     var id: Int32
@@ -22,6 +22,8 @@ struct DeviceSnapshot: Identifiable {
     var lastFingerIDs: Set<Int32> = []
     var edgeSwipe = EdgeSwipeTracker()
     var edgeSlider = EdgeSliderTracker()
+    /// The app that was in front when the fingers landed: switching apps doesn't change a slide.
+    var edgeApp: String?
 
     var widthMM: Double { Double(info.width) / 100 }
     var heightMM: Double { Double(info.height) / 100 }
@@ -61,6 +63,8 @@ final class TouchMonitor: Sendable {
     private let devices: Locked<[Int32: DeviceSnapshot]>
     /// Called with `devices` locked, so that what each trackpad did arrives in the order it happened.
     private let onSlide: @Sendable (EdgeSlideEvent) -> Void
+    /// The bundle id of the app in front, kept here because the multitouch thread needs it on every frame.
+    let frontApp = Locked<String?>(nil)
     var available: Bool { MTBAvailable() }
 
     init(devices: [Int32: DeviceSnapshot] = [:], onSlide: @escaping @Sendable (EdgeSlideEvent) -> Void = { event in
@@ -72,9 +76,20 @@ final class TouchMonitor: Sendable {
 
     func start() {
         guard available else { return }
+        followFrontApp()
         restart()
         Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             self?.rescanIfNeeded()
+        }
+    }
+
+    func followFrontApp() {
+        frontApp.set(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: nil
+        ) { [frontApp] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            frontApp.set(app?.bundleIdentifier)
         }
     }
 
@@ -135,6 +150,7 @@ final class TouchMonitor: Sendable {
         }
         let now = CFAbsoluteTimeGetCurrent()
         let cfg = SettingsRepository.engine.get()
+        let app = frontApp.get()
         let edgeSwipeOn = cfg.remaps && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
         let (openNotificationCenter, landed) = devices.mutate { map -> (Bool, Bool) in
             guard var d = map[index] else { return (false, false) }
@@ -157,6 +173,7 @@ final class TouchMonitor: Sendable {
                 d.lastCentroid = (cx, cy)
             }
             let landed = !ids.isEmpty && d.lastFingerIDs.isEmpty && d.matches(cfg.target)
+            if d.lastFingerIDs.isEmpty { d.edgeApp = app }
             d.lastFingerIDs = ids
 
             var fired = false
@@ -173,7 +190,7 @@ final class TouchMonitor: Sendable {
                 // Only the trackpads being remapped are turned; the others sit the usual way.
                 let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
                 if let (setting, steps) = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
-                                                              transform: transform, actions: sliders.actions, fine: sliders.fine) {
+                                                              transform: transform, actions: sliders[app: d.edgeApp], fine: sliders.fine) {
                     onSlide(.step(setting, steps, sliders, device: index))
                 }
             } else {

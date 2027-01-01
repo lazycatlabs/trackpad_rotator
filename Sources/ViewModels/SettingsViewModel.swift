@@ -23,6 +23,41 @@ final class SettingsViewModel {
         }
     }
 
+    /// Whose edges the settings show: an app's (its bundle id), or nil for the ones every other app uses.
+    /// Each trackpad has its own apps, so the one picked may have none on the trackpad shown.
+    var shownEdgeApp: String? {
+        get { shownEdgeSliders.profiles.contains { $0.id == pickedEdgeApp } ? pickedEdgeApp : nil }
+        set { pickedEdgeApp = newValue }
+    }
+    private var pickedEdgeApp: String?
+
+    /// Kept up to date, because SwiftUI makes a menu's items before the menu is opened.
+    private var runningApps = AppsRepository.running()
+    /// Running apps without edges of their own on the trackpad shown.
+    var appsToAdd: [EdgeProfile] {
+        runningApps.filter { app in !shownEdgeSliders.profiles.contains { $0.id == app.id } }
+    }
+
+    /// Gives an app its own edges on the trackpad shown, starting as a copy of the normal ones, and shows them.
+    func addEdgeProfile(_ app: EdgeProfile) {
+        if !shownEdgeSliders.profiles.contains(where: { $0.id == app.id }) {
+            var profile = app
+            profile.actions = shownEdgeSliders.actions
+            shownEdgeSliders.profiles.append(profile)
+        }
+        shownEdgeApp = app.id
+    }
+
+    func chooseEdgeProfileApp() async {
+        if let app = await AppsRepository.choose() { addEdgeProfile(app) }
+    }
+
+    func removeShownEdgeProfile() {
+        let app = shownEdgeApp
+        shownEdgeSliders.profiles.removeAll { $0.id == app }
+        shownEdgeApp = nil
+    }
+
     var launchAtLogin: Bool {
         didSet {
             guard launchAtLogin != oldValue else { return }
@@ -39,6 +74,7 @@ final class SettingsViewModel {
         showsBuiltInEdgeSliders = config.builtInEdgeSliders.on && !config.externalEdgeSliders.on
         repository.applyLaunchAtLoginDefault()
         launchAtLogin = repository.launchAtLogin
+        AppsRepository.onChange { [weak self] in self?.runningApps = AppsRepository.running() }
     }
 
     var needsTutorial: Bool { repository.needsTutorial }

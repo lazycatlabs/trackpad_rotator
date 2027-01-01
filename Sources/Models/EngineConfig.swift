@@ -157,10 +157,21 @@ struct EdgeActions: Equatable, Codable {
     func contains(_ action: EdgeAction) -> Bool { [left, right, top, bottom].contains { $0.action == action } }
 }
 
+/// What the edges do instead while one app is in front.
+struct EdgeProfile: Equatable, Codable, Identifiable {
+    /// The app's bundle id.
+    var id: String
+    /// Saved too, so an app that isn't installed any more still has a name.
+    var name: String
+    var actions = EdgeActions()
+}
+
 /// Edge sliders on one kind of trackpad: one finger along an edge runs that edge's action.
 struct EdgeSliderSettings: Equatable, Codable {
     var on = false
     var actions = EdgeActions()
+    /// Apps with edges of their own; every other app uses `actions`. Look them up with `self[app:]`.
+    var profiles: [EdgeProfile] = []
     /// Smaller steps for volume, brightness and microphone level, like holding Shift+Option on the keyboard.
     var fine = false
     /// A haptic tick on each step, on trackpads that have Force Touch.
@@ -169,12 +180,21 @@ struct EdgeSliderSettings: Equatable, Codable {
 }
 
 extension EdgeSliderSettings {
+    /// What the edges do while `app` (a bundle id) is in front: its profile's edges, or the normal ones without a profile.
+    subscript(app app: String?) -> EdgeActions {
+        get { profiles.first { $0.id == app }?.actions ?? actions }
+        set {
+            if let i = profiles.firstIndex(where: { $0.id == app }) { profiles[i].actions = newValue } else { actions = newValue }
+        }
+    }
+
     /// A field missing from the saved value, because it was added later, gets its default. Add new fields here too.
     init(from decoder: Decoder) throws {
         self.init()
         let saved = try decoder.container(keyedBy: CodingKeys.self)
         on = try saved.decodeIfPresent(Bool.self, forKey: .on) ?? on
         actions = try saved.decodeIfPresent(EdgeActions.self, forKey: .actions) ?? actions
+        profiles = try saved.decodeIfPresent([EdgeProfile].self, forKey: .profiles) ?? profiles
         fine = try saved.decodeIfPresent(Bool.self, forKey: .fine) ?? fine
         haptics = try saved.decodeIfPresent(Bool.self, forKey: .haptics) ?? haptics
         hapticStrength = try saved.decodeIfPresent(HapticStrength.self, forKey: .hapticStrength) ?? hapticStrength
