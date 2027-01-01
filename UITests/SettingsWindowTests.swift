@@ -188,6 +188,27 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertFalse(element("edgeSliders.haptics").isEnabled, "off while no trackpad has edge sliders")
         flip("edgeSliders.builtIn")
         XCTAssertTrue(element("edgeSliders.haptics").isEnabled)
+        XCTAssertTrue(element("edgeSliders.hapticStrength").isEnabled)
+        flip("edgeSliders.haptics")
+        XCTAssertFalse(element("edgeSliders.hapticStrength").isEnabled, "there's no haptic feedback to set")
+    }
+
+    func testEachTrackpadHasItsOwnHapticStrength() {
+        openSettings()
+        show("Gestures")
+        let strength = { self.element("edgeSliders.hapticStrength").value as? String }
+        flip("edgeSliders.external")
+        XCTAssertEqual(strength(), "Strong")
+        choose("Light", for: "hapticStrength")
+        snapshot("edge-haptic-strength")
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            showEdgeSliders(of: "Magic Trackpad")
+            XCTAssertEqual(strength(), "Light")
+            showEdgeSliders(of: "Built‑in trackpad")
+            XCTAssertEqual(strength(), "Strong", "the strength is the other trackpad's")
+        }
     }
 
     func testEdgeActionsCanBeChosen() {

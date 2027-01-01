@@ -103,15 +103,16 @@ enum EdgeSliderCheck {
 
         // Each trackpad's settings survive saving, and a field added later doesn't reset the others.
         func decode(_ json: Data) -> EdgeSliderSettings { try! JSONDecoder().decode(EdgeSliderSettings.self, from: json) }
-        let mine = EdgeSliderSettings(on: true, actions: saved, fine: true, haptics: false)
+        let mine = EdgeSliderSettings(on: true, actions: saved, fine: true, haptics: false, hapticStrength: .light)
         let json = try! JSONEncoder().encode(mine)
         precondition(decode(json) == mine)
         let fields = try! JSONSerialization.jsonObject(with: json) as! [String: Any]
         for (missing, expected) in [
-            ("on", EdgeSliderSettings(actions: saved, fine: true, haptics: false)),
-            ("actions", EdgeSliderSettings(on: true, fine: true, haptics: false)),
-            ("fine", EdgeSliderSettings(on: true, actions: saved, haptics: false)),
-            ("haptics", EdgeSliderSettings(on: true, actions: saved, fine: true)),
+            ("on", EdgeSliderSettings(actions: saved, fine: true, haptics: false, hapticStrength: .light)),
+            ("actions", EdgeSliderSettings(on: true, fine: true, haptics: false, hapticStrength: .light)),
+            ("fine", EdgeSliderSettings(on: true, actions: saved, haptics: false, hapticStrength: .light)),
+            ("haptics", EdgeSliderSettings(on: true, actions: saved, fine: true, hapticStrength: .light)),
+            ("hapticStrength", EdgeSliderSettings(on: true, actions: saved, fine: true, haptics: false)),
         ] {
             let older = try! JSONSerialization.data(withJSONObject: fields.filter { $0.key != missing })
             precondition(decode(older) == expected, "without \(missing)")

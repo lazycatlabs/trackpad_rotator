@@ -29,9 +29,19 @@ struct EdgeSliderSection: View {
                     EdgeRow(title: "Top", identifier: "edgeSliders.top", sideways: true, setting: shown.actions.top)
                     EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", sideways: true, setting: shown.actions.bottom)
                 }
-                Toggle("Haptic feedback on each step", isOn: shown.haptics)
-                    .toggleStyle(.checkbox)
-                    .accessibilityIdentifier("edgeSliders.haptics")
+                HStack(spacing: Spacing.md) {
+                    Toggle("Haptic feedback on each step", isOn: shown.haptics)
+                        .toggleStyle(.checkbox)
+                        .accessibilityIdentifier("edgeSliders.haptics")
+                    Picker("Haptic strength", selection: shown.hapticStrength) {
+                        ForEach(HapticStrength.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(!shown.wrappedValue.haptics)
+                    .help("How strong the haptic feedback is")
+                    .accessibilityIdentifier("edgeSliders.hapticStrength")
+                }
                 Toggle("Fine steps for volume and brightness", isOn: shown.fine)
                     .toggleStyle(.checkbox)
                     .accessibilityIdentifier("edgeSliders.fine")
@@ -134,6 +144,16 @@ private extension EdgeSpeed {
         case .slow: "Slow"
         case .normal: "Normal"
         case .fast: "Fast"
+        }
+    }
+}
+
+private extension HapticStrength {
+    var title: LocalizedStringKey {
+        switch self {
+        case .light: "Light"
+        case .medium: "Medium"
+        case .strong: "Strong"
         }
     }
 }

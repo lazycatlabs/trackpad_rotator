@@ -94,6 +94,22 @@ enum EdgeSpeed: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// How hard the trackpad taps back on each step of an edge slider.
+enum HapticStrength: String, CaseIterable, Identifiable, Codable {
+    case light, medium, strong
+
+    var id: Self { self }
+
+    /// The trackpad's own number for this tick (see `MTBTick`). Undocumented.
+    var pattern: Int32 {
+        switch self {
+        case .light: 3
+        case .medium: 4
+        case .strong: 6
+        }
+    }
+}
+
 /// A key press recorded by the user.
 struct KeyShortcut: Equatable, Codable {
     var keyCode: UInt16
@@ -147,6 +163,7 @@ struct EdgeSliderSettings: Equatable, Codable {
     var fine = false
     /// A haptic tick on each step, on trackpads that have Force Touch.
     var haptics = true
+    var hapticStrength = HapticStrength.strong
 }
 
 extension EdgeSliderSettings {
@@ -158,6 +175,7 @@ extension EdgeSliderSettings {
         actions = try saved.decodeIfPresent(EdgeActions.self, forKey: .actions) ?? actions
         fine = try saved.decodeIfPresent(Bool.self, forKey: .fine) ?? fine
         haptics = try saved.decodeIfPresent(Bool.self, forKey: .haptics) ?? haptics
+        hapticStrength = try saved.decodeIfPresent(HapticStrength.self, forKey: .hapticStrength) ?? hapticStrength
     }
 }
 

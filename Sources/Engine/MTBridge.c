@@ -145,15 +145,14 @@ static bool openActuator(int32_t index) {
     return true;
 }
 
-bool MTBTick(int32_t index) {
-    const int32_t strong = 6; // undocumented pattern numbers: 3 is a weak tick, 4 medium, 6 strong
+bool MTBTick(int32_t index, int32_t pattern) {
     if (!load() || !pGetDeviceID || !pCreateActuator || !pOpenActuator || !pCloseActuator || !pActuate) return false;
     if (index < 0 || index >= MTB_MAX_DEVICES) return false;
     pthread_mutex_lock(&gActuatorLock);
-    bool ok = gActuators[index] && pActuate(gActuators[index], strong, 0, 0, 0) == 0;
+    bool ok = gActuators[index] && pActuate(gActuators[index], pattern, 0, 0, 0) == 0;
     if (!ok) {
         closeActuator(index); // stale, e.g. after the trackpad slept: open it again
-        ok = openActuator(index) && pActuate(gActuators[index], strong, 0, 0, 0) == 0;
+        ok = openActuator(index) && pActuate(gActuators[index], pattern, 0, 0, 0) == 0;
     }
     pthread_mutex_unlock(&gActuatorLock);
     return ok;
