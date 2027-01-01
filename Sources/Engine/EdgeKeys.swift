@@ -1,11 +1,16 @@
 import AppKit
 import Carbon.HIToolbox
+import os
 
-/// Presses the key for each step of an edge slider, as the keyboard would. The microphone's level has no key and is set directly.
+private let log = Logger(subsystem: "com.lazycatlabs.trackpadrotator", category: "corner")
+
+/// Presses the key for each step of an edge slider or for a corner's double tap, as the keyboard would. The microphone's level has no
+/// key and is set directly.
 @MainActor
 enum EdgeKeys {
     // NX_KEYTYPE_* from IOKit's ev_keymap.h.
     private static let soundUp = 0, soundDown = 1, brightnessUp = 2, brightnessDown = 3
+    private static let mute = 7, play = 16
     private static let next = 17, previous = 18, illuminationUp = 21, illuminationDown = 22
 
     /// Ticks wait for the trackpad here, not on the main thread, which has to keep the pointer moving.
@@ -52,6 +57,24 @@ enum EdgeKeys {
             }
             tick(haptic)
         }
+    }
+
+    /// Runs the action of a corner that was double tapped. `haptic` is as above.
+    static func perform(_ setting: CornerSetting, haptic: (device: Int32, strength: HapticStrength)?) {
+        switch setting.action {
+        case .off: return
+        case .mute: pressMedia(mute, fine: false)
+        case .playPause: pressMedia(play, fine: false)
+        case .shortcut:
+            guard let key = setting.shortcut else { return }
+            press(Int(key.keyCode), CGEventFlags(rawValue: key.modifiers))
+        case .openApp:
+            guard let app = setting.app else { return }
+            NSWorkspace.shared.openApplication(at: app, configuration: .init()) { _, error in
+                if let error { log.error("couldn't open \(app.path, privacy: .private): \(error.localizedDescription, privacy: .private)") }
+            }
+        }
+        tick(haptic)
     }
 
     /// A tick on Force Touch trackpads, so each step can be felt. It goes straight to the trackpad: macOS

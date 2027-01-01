@@ -80,6 +80,8 @@ final class SettingsRepository {
         if d.object(forKey: "dockSwipes") != nil { c.dockSwipes = d.bool(forKey: "dockSwipes") }
         c.builtInEdgeSliders = loadEdgeSliders("builtInEdgeSliders", oldSwitch: "edgeSlidersBuiltIn")
         c.externalEdgeSliders = loadEdgeSliders("externalEdgeSliders", oldSwitch: "edgeSlidersExternal")
+        c.builtInCorners = loadCorners("builtInCorners")
+        c.externalCorners = loadCorners("externalCorners")
         c.edgeSlidersOnly = d.bool(forKey: "edgeSlidersOnly")
         c.target = DeviceTarget(rawValue: d.integer(forKey: "target")) ?? .externalTrackpads
         if d.object(forKey: "pointerSpeed") != nil { c.pointerSpeed = d.double(forKey: "pointerSpeed") }
@@ -100,6 +102,10 @@ final class SettingsRepository {
         return old
     }
 
+    private func loadCorners(_ key: String) -> CornerActions {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(CornerActions.self, from: $0) } ?? CornerActions()
+    }
+
     func save(_ config: EngineConfig) {
         defaults.set(config.enabled, forKey: "enabled")
         defaults.set(config.transform.rotation.rawValue, forKey: "rotation")
@@ -113,6 +119,8 @@ final class SettingsRepository {
         defaults.set(config.dockSwipes, forKey: "dockSwipes")
         if let data = try? JSONEncoder().encode(config.builtInEdgeSliders) { defaults.set(data, forKey: "builtInEdgeSliders") }
         if let data = try? JSONEncoder().encode(config.externalEdgeSliders) { defaults.set(data, forKey: "externalEdgeSliders") }
+        if let data = try? JSONEncoder().encode(config.builtInCorners) { defaults.set(data, forKey: "builtInCorners") }
+        if let data = try? JSONEncoder().encode(config.externalCorners) { defaults.set(data, forKey: "externalCorners") }
         defaults.set(config.edgeSlidersOnly, forKey: "edgeSlidersOnly")
         defaults.set(config.target.rawValue, forKey: "target")
         defaults.set(config.pointerSpeed, forKey: "pointerSpeed")
