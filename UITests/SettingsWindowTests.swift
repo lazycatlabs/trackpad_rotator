@@ -432,7 +432,9 @@ final class SettingsWindowTests: XCTestCase {
         }
     }
 
-    func testAppsOpenedLaterCanBeAdded() {
+    func testAppsOpenedLaterCanBeAdded() throws {
+        try XCTSkipUnless(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Chess").isEmpty,
+                          "Chess is open already, and the test would quit it")
         openSettings()
         show("Gestures")
         flip("edgeSliders.external")
