@@ -696,6 +696,19 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertEqual(element("preview.settings.left").value as? String, "Switch tabs")
     }
 
+    func testOneClickSwitchesToAnotherEdgeOrClosesIt() {
+        openSettings()
+        show("Gestures")
+        let left = element("preview.settings.left"), top = element("preview.settings.top"), target = element("preview.target.top")
+        openInPreview("left")
+        // Only a click that macOS cancelled, which leaves the left edge open, is repeated.
+        attempt("click the top edge", until: { !left.exists }) { target.click() }
+        XCTAssertTrue(top.waitForExistence(timeout: 2), "the same click opens the other edge")
+        attempt("click the top edge again", until: { !top.exists }) { target.click() }
+        pause(0.5)
+        XCTAssertFalse(top.exists, "it stays closed")
+    }
+
     /// A corner belongs to the nearest edge, a click just outside the pad counts, and the middle does nothing.
     func testPreviewEdgesDoNotCoverEachOther() {
         openSettings()
