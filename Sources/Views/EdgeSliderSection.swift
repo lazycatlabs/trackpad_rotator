@@ -7,6 +7,7 @@ struct EdgeSliderSection: View {
     var body: some View {
         @Bindable var settings = settings
         let shown = $settings.shownEdgeSliders
+        let edges = shown[app: settings.shownEdgeApp]
         VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(spacing: Spacing.xxl) {
                 Toggle("Built‑in trackpad", isOn: $settings.config.builtInEdgeSliders.on)
@@ -24,10 +25,11 @@ struct EdgeSliderSection: View {
             .accessibilityIdentifier("edgeSliders.device")
             Group {
                 VStack(alignment: .leading, spacing: Spacing.sm) {
-                    EdgeRow(title: "Left", identifier: "edgeSliders.left", setting: shown.actions.left)
-                    EdgeRow(title: "Right", identifier: "edgeSliders.right", setting: shown.actions.right)
-                    EdgeRow(title: "Top", identifier: "edgeSliders.top", sideways: true, setting: shown.actions.top)
-                    EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", sideways: true, setting: shown.actions.bottom)
+                    EdgeAppRow()
+                    EdgeRow(title: "Left", identifier: "edgeSliders.left", setting: edges.left)
+                    EdgeRow(title: "Right", identifier: "edgeSliders.right", setting: edges.right)
+                    EdgeRow(title: "Top", identifier: "edgeSliders.top", sideways: true, setting: edges.top)
+                    EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", sideways: true, setting: edges.bottom)
                 }
                 HStack(spacing: Spacing.md) {
                     Toggle("Haptic feedback on each step", isOn: shown.haptics)
@@ -52,12 +54,53 @@ struct EdgeSliderSection: View {
                 .toggleStyle(.checkbox)
                 .disabled(!settings.config.hasEdgeSliders)
                 .accessibilityIdentifier("edgeSliders.only")
-            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. The width next to each edge is how far in your finger can land; the touch preview shows it to scale. The button after it sets the edge's speed and direction. Edges are as you see them, after the orientation you picked.")
+            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. The width next to each edge is how far in your finger can land; the touch preview shows it to scale. The button after it sets the edge's speed and direction. Add an app to give it edges of its own while it's in front; haptic feedback and fine steps stay the same in every app. Edges are as you see them, after the orientation you picked.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Whose edges the rows below show: every app's, or those of one app while it's in front.
+private struct EdgeAppRow: View {
+    @Environment(SettingsViewModel.self) private var settings
+
+    var body: some View {
+        @Bindable var settings = settings
+        HStack(spacing: Spacing.md) {
+            Text("App")
+                .frame(width: Metrics.EdgeWidth.titleWidth, alignment: .leading)
+                .accessibilityHidden(true) // the picker carries the same label
+            Picker("App", selection: $settings.shownEdgeApp) {
+                Text("All apps").tag(String?.none)
+                ForEach(settings.shownEdgeSliders.profiles) { Text($0.name).tag(String?.some($0.id)) }
+            }
+            .labelsHidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("edgeSliders.app")
+            Menu {
+                ForEach(settings.appsToAdd) { app in
+                    Button(app.name) { settings.addEdgeProfile(app) }
+                }
+                Divider()
+                Button("Choose an app…") { Task { await settings.chooseEdgeProfileApp() } }
+            } label: {
+                Label("Add an app", systemImage: "plus").labelStyle(.iconOnly)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Give an app its own edges")
+            .accessibilityIdentifier("edgeSliders.app.add")
+            Button("Remove this app", systemImage: "minus") { settings.removeShownEdgeProfile() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .disabled(settings.shownEdgeApp == nil)
+                .help("Remove this app's own edges")
+                .accessibilityIdentifier("edgeSliders.app.remove")
+        }
     }
 }
 

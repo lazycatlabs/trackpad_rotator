@@ -18,7 +18,7 @@ struct TouchPreviewSection: View {
                 PadCanvas(title: "Raw (trackpad's view)", device: device, transform: AxisTransform())
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
                 PadCanvas(title: "Mapped (your view)", device: device, transform: transform,
-                          edges: showsEdgeSliders ? settings.shownEdgeSliders.actions : nil)
+                          edges: showsEdgeSliders ? settings.shownEdgeSliders[app: settings.shownEdgeApp] : nil)
             }
         }
     }
