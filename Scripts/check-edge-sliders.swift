@@ -155,10 +155,25 @@ enum EdgeSliderCheck {
 
     /// Microphones that don't just take the level they're given.
     static func checkMicrophones() {
-        var level: [Float] = [0.5]
+        // One that shows each level a step late still gets every step, and a tick for each level it reaches.
+        var level: [Float] = [0.5], late: [Float]?
+        var ticks = (0..<3).filter { i in
+            MicrophoneLevel.step(up: true, fine: false, device: 1, at: Double(i) / 10, read: { level }, write: {
+                level = late ?? level
+                late = $0
+                return true
+            })
+        }
+        precondition(late == [0.6875] && level == [0.625] && ticks == [1, 2], "\(late!) \(level) \(ticks)")
+        // Once it has settled, a level changed elsewhere is where the next step starts.
+        level = [0.25]
+        _ = MicrophoneLevel.step(up: true, fine: false, device: 1, at: 9, read: { level }, write: { level = $0; return true })
+        precondition(level == [0.3125])
+
         // One with 16 levels: four fine steps make one of them, and only the step that changes it gets a tick.
-        let ticks = (0..<8).filter { _ in
-            MicrophoneLevel.step(up: true, fine: true, device: 2, read: { level }, write: {
+        level = [0.5]
+        ticks = (0..<8).filter { i in
+            MicrophoneLevel.step(up: true, fine: true, device: 2, at: Double(i), read: { level }, write: {
                 level = $0.map { ($0 * 16).rounded(.down) / 16 }
                 return true
             })
@@ -167,10 +182,10 @@ enum EdgeSliderCheck {
 
         // One channel fails once: the next step tries again from the levels there are.
         level = [0.9375, 0.46875]
-        precondition(MicrophoneLevel.step(up: true, fine: false, device: 3, read: { level }, write: { level[1] = $0[1]; return false }))
-        precondition(MicrophoneLevel.step(up: true, fine: false, device: 3, read: { level }, write: { level = $0; return true }))
+        precondition(MicrophoneLevel.step(up: true, fine: false, device: 3, at: 0, read: { level }, write: { level[1] = $0[1]; return false }))
+        precondition(MicrophoneLevel.step(up: true, fine: false, device: 3, at: 0.1, read: { level }, write: { level = $0; return true }))
         precondition(level[0] == 1, "\(level)")
         // One that fails altogether gives no tick.
-        precondition(!MicrophoneLevel.step(up: false, fine: false, device: 4, read: { [0.5] }, write: { _ in false }))
+        precondition(!MicrophoneLevel.step(up: false, fine: false, device: 4, at: 0, read: { [0.5] }, write: { _ in false }))
     }
 }
