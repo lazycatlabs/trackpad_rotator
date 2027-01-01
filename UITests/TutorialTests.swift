@@ -27,12 +27,22 @@ final class TutorialTests: XCTestCase {
     }
 
     private func expectStep(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
-        let shown = NSPredicate { _, _ in
-            let current = self.element("tutorial.title")
-            return current.exists && current.value as? String == title
-        }
-        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 5)
-        XCTAssertEqual(result, .completed, "tutorial should show \(title)", file: file, line: line)
+        XCTAssertTrue(eventually(within: 5) { shows(title) }, "tutorial should show \(title)", file: file, line: line)
+    }
+
+    private func shows(_ title: String) -> Bool {
+        let current = element("tutorial.title")
+        return current.exists && current.value as? String == title
+    }
+
+    /// Clicks a tutorial button that leads to the step called `title`.
+    private func click(_ button: String, to title: String, file: StaticString = #filePath, line: UInt = #line) {
+        click(element("tutorial.\(button)"), until: { shows(title) }, file: file, line: line)
+    }
+
+    /// Clicks a button that closes the tutorial.
+    private func close(with button: String, file: StaticString = #filePath, line: UInt = #line) {
+        click(element("tutorial.\(button)"), until: { !element("tutorial.title").exists }, file: file, line: line)
     }
 
     /// Keeps a screenshot of the tutorial in the test results.
@@ -50,26 +60,21 @@ final class TutorialTests: XCTestCase {
         expectStep("Welcome to Trackpad Rotator")
         snapshot("tutorial-1-welcome")
 
-        element("tutorial.next").click()
-        expectStep("Allow access")
+        click("next", to: "Allow access")
         XCTAssertTrue(element("permissions.checkAgain").exists)
         snapshot("tutorial-2-permissions")
 
-        element("tutorial.next").click()
-        expectStep("Match your trackpad")
-        element("orientation.rotation").radioButtons["90° ↻"].click()
-        XCTAssertTrue(app.staticTexts["Rotated 90° clockwise"].waitForExistence(timeout: 3))
+        click("next", to: "Match your trackpad")
+        click(element("orientation.rotation").radioButtons["90° ↻"], until: { app.staticTexts["Rotated 90° clockwise"].exists })
         snapshot("tutorial-3-orientation")
 
-        element("tutorial.back").click()
-        expectStep("Allow access")
+        click("back", to: "Allow access")
         app.typeKey(.return, modifierFlags: []) // Return goes on, step after step
         expectStep("Match your trackpad")
         app.typeKey(.return, modifierFlags: [])
         expectStep("You're all set")
         snapshot("tutorial-4-done")
-        element("tutorial.done").click()
-        XCTAssertTrue(element("tutorial.title").waitForNonExistence(timeout: 5))
+        close(with: "done")
 
         app.terminate()
         launch("-keepSettings")
@@ -81,8 +86,7 @@ final class TutorialTests: XCTestCase {
     func testSkippingCountsAsSeen() {
         launch("-firstLaunch")
         expectStep("Welcome to Trackpad Rotator")
-        element("tutorial.skip").click()
-        XCTAssertTrue(element("tutorial.title").waitForNonExistence(timeout: 5))
+        close(with: "skip")
         app.terminate()
         launch("-keepSettings")
         XCTAssertTrue(element("main.tabs").waitForExistence(timeout: 5))
@@ -93,8 +97,7 @@ final class TutorialTests: XCTestCase {
     func testQuittingHalfwayBringsTheTutorialBack() {
         launch("-firstLaunch")
         expectStep("Welcome to Trackpad Rotator")
-        element("tutorial.next").click()
-        expectStep("Allow access")
+        click("next", to: "Allow access")
         app.typeKey("q", modifierFlags: .command)
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 5), "the tutorial doesn't block quitting")
         launch("-keepSettings")
@@ -105,14 +108,11 @@ final class TutorialTests: XCTestCase {
         launch() // an existing user: the tutorial doesn't open by itself
         XCTAssertTrue(element("main.tabs").waitForExistence(timeout: 5))
         XCTAssertFalse(element("tutorial.title").exists)
-        element("main.tabs").radioButtons["About"].click()
+        click(element("main.tabs").radioButtons["About"], until: { element("about.tutorial").exists })
         for _ in 1...2 { // starts from the first step every time
-            element("about.tutorial").click()
-            expectStep("Welcome to Trackpad Rotator")
-            element("tutorial.next").click()
-            expectStep("Allow access")
-            element("tutorial.skip").click()
-            XCTAssertTrue(element("tutorial.title").waitForNonExistence(timeout: 5))
+            click(element("about.tutorial"), until: { shows("Welcome to Trackpad Rotator") })
+            click("next", to: "Allow access")
+            close(with: "skip")
         }
     }
 }

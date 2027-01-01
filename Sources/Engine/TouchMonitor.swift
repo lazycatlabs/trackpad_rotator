@@ -153,7 +153,8 @@ final class TouchMonitor: Sendable {
         if let (setting, steps, sliders) = slide {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    EdgeKeys.perform(setting, steps: steps, fine: sliders.fine, haptic: sliders.haptics)
+                    EdgeKeys.perform(setting, steps: steps, fine: sliders.fine,
+                                     haptic: sliders.haptics ? (index, sliders.hapticStrength) : nil)
                 }
             }
         }

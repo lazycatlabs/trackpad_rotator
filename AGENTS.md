@@ -70,7 +70,8 @@ tests never quit it or touch its settings and permissions. Don't test with `./bu
 The tests launch the app with `-uiTesting`, which uses a throwaway settings store and skips permission prompts
 (`isUITesting` in `SettingsRepository.swift`). Add `-firstLaunch` to start as a new install, which opens the tutorial,
 or `-keepSettings` to keep what the previous launch saved. They find controls by `accessibilityIdentifier`, so keep those stable
-and add a test when you add a pane or control. Still run the app and look at a UI change in light and dark mode.
+and add a test when you add a pane or control. Click with the helpers in `UITests/CheckedClicks.swift`: macOS sometimes cancels a
+click during a run, and they repeat one that did nothing. Still run the app and look at a UI change in light and dark mode.
 
 ## 4. UI conventions
 

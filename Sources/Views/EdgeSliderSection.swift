@@ -23,15 +23,25 @@ struct EdgeSliderSection: View {
             .labelsHidden()
             .accessibilityIdentifier("edgeSliders.device")
             Group {
-                Grid(alignment: .leading, horizontalSpacing: Spacing.md, verticalSpacing: Spacing.sm) {
+                VStack(alignment: .leading, spacing: Spacing.sm) {
                     EdgeRow(title: "Left", identifier: "edgeSliders.left", setting: shown.actions.left)
                     EdgeRow(title: "Right", identifier: "edgeSliders.right", setting: shown.actions.right)
                     EdgeRow(title: "Top", identifier: "edgeSliders.top", sideways: true, setting: shown.actions.top)
                     EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", sideways: true, setting: shown.actions.bottom)
                 }
-                Toggle("Haptic feedback on each step", isOn: shown.haptics)
-                    .toggleStyle(.checkbox)
-                    .accessibilityIdentifier("edgeSliders.haptics")
+                HStack(spacing: Spacing.md) {
+                    Toggle("Haptic feedback on each step", isOn: shown.haptics)
+                        .toggleStyle(.checkbox)
+                        .accessibilityIdentifier("edgeSliders.haptics")
+                    Picker("Haptic strength", selection: shown.hapticStrength) {
+                        ForEach(HapticStrength.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(!shown.wrappedValue.haptics)
+                    .help("How strong the haptic feedback is")
+                    .accessibilityIdentifier("edgeSliders.hapticStrength")
+                }
                 Toggle("Fine steps for volume and brightness", isOn: shown.fine)
                     .toggleStyle(.checkbox)
                     .accessibilityIdentifier("edgeSliders.fine")
@@ -42,7 +52,7 @@ struct EdgeSliderSection: View {
                 .toggleStyle(.checkbox)
                 .disabled(!settings.config.hasEdgeSliders)
                 .accessibilityIdentifier("edgeSliders.only")
-            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. The width next to each edge is how far in your finger can land; the touch preview shows it to scale. Edges are as you see them, after the orientation you picked.")
+            Text("Slide one finger along an edge: up or right for more, next or redo; down or left for the opposite. The width next to each edge is how far in your finger can land; the touch preview shows it to scale. The button after it sets the edge's speed and direction. Edges are as you see them, after the orientation you picked.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -60,8 +70,9 @@ private struct EdgeRow: View {
     @Binding var setting: EdgeSetting
 
     var body: some View {
-        GridRow {
+        HStack(spacing: Spacing.md) {
             Text(title)
+                .frame(width: Metrics.EdgeWidth.titleWidth, alignment: .leading)
                 .accessibilityHidden(true) // the picker carries the same label
             Picker(title, selection: $setting.action) {
                 ForEach(EdgeAction.allCases) { Text($0.title).tag($0) }
@@ -80,17 +91,71 @@ private struct EdgeRow: View {
             .disabled(setting.action == .off)
             .help("How far in from this edge your finger can land")
             .accessibilityIdentifier("\(identifier).width")
+            EdgeOptionsMenu(title: title, identifier: "\(identifier).options", setting: $setting)
+                .disabled(setting.action == .off)
         }
         if setting.action == .custom {
-            GridRow {
-                Text(verbatim: "") // keeps the title column; Color.clear would take half the width
-                HStack(spacing: Spacing.md) {
-                    ShortcutRecorder(title: sideways ? "Left" : "Down", systemImage: sideways ? "arrow.left" : "arrow.down",
-                                     identifier: "\(identifier).less", shortcut: $setting.less)
-                    ShortcutRecorder(title: sideways ? "Right" : "Up", systemImage: sideways ? "arrow.right" : "arrow.up",
-                                     identifier: "\(identifier).more", shortcut: $setting.more)
-                }
+            HStack(spacing: Spacing.md) {
+                ShortcutRecorder(title: sideways ? "Left" : "Down", systemImage: sideways ? "arrow.left" : "arrow.down",
+                                 identifier: "\(identifier).less", shortcut: $setting.less)
+                ShortcutRecorder(title: sideways ? "Right" : "Up", systemImage: sideways ? "arrow.right" : "arrow.up",
+                                 identifier: "\(identifier).more", shortcut: $setting.more)
             }
+            .padding(.leading, Metrics.EdgeWidth.titleWidth + Spacing.md)
+        }
+    }
+}
+
+/// An edge's speed and direction, in a menu so the row stays one line.
+private struct EdgeOptionsMenu: View {
+    var title: LocalizedStringKey
+    var identifier: String
+    @Binding var setting: EdgeSetting
+
+    var body: some View {
+        Menu {
+            Picker("Speed", selection: $setting.speed) {
+                ForEach(EdgeSpeed.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .accessibilityIdentifier("\(identifier).speed")
+            if setting.action != .custom {
+                Toggle("Reverse direction", isOn: $setting.reversed)
+                    .accessibilityIdentifier("\(identifier).reversed")
+            }
+        } label: {
+            Label {
+                Text("\(Text(title)) options")
+            } icon: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .labelStyle(.iconOnly)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Speed and direction")
+        .accessibilityValue(setting.isReversed ? Text("\(Text(setting.speed.title)), reversed") : Text(setting.speed.title))
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private extension EdgeSpeed {
+    var title: LocalizedStringKey {
+        switch self {
+        case .slow: "Slow"
+        case .normal: "Normal"
+        case .fast: "Fast"
+        }
+    }
+}
+
+private extension HapticStrength {
+    var title: LocalizedStringKey {
+        switch self {
+        case .light: "Light"
+        case .medium: "Medium"
+        case .strong: "Strong"
         }
     }
 }
@@ -103,6 +168,7 @@ private extension EdgeAction {
         case .volume: "Volume"
         case .keyboardBrightness: "Keyboard brightness"
         case .tracks: "Previous / next track"
+        case .seek: "Seek in video"
         case .zoom: "Zoom"
         case .tabs: "Switch tabs"
         case .undo: "Undo / redo"

@@ -1,8 +1,8 @@
 import AppKit
 
 /// Recognises "one finger slides along an edge", with the action chosen for each edge in your frame.
-/// Up is more on the left and right edges, right is more on the top and bottom ones. Each step is
-/// one press of the matching key (see `EdgeKeys`) and a haptic tick.
+/// Up is more on the left and right edges, right is more on the top and bottom ones, unless the edge
+/// is reversed. Each step is one press of the matching key (see `EdgeKeys`) and a haptic tick.
 struct EdgeSliderTracker {
     /// What's being adjusted; pointer movement is held back while this is set.
     private(set) var active: EdgeSetting?
@@ -21,13 +21,13 @@ struct EdgeSliderTracker {
     static func stepLength(_ action: EdgeAction, fine: Bool) -> Double {
         switch action {
         case .off, .brightness, .volume, .keyboardBrightness: fine ? 2.5 : 5
-        case .zoom, .tabs, .undo, .custom: 10
+        case .seek, .zoom, .tabs, .undo, .custom: 10
         case .tracks: 25
         }
     }
 
     /// Feed every touch frame. Returns the edge's setting and how many steps to move it
-    /// (positive is up), or nil. `transform` maps pad vectors to your frame.
+    /// (positive is more), or nil. `transform` maps pad vectors to your frame.
     mutating func update(touching: [TouchPoint], widthMM: Double, heightMM: Double,
                          transform: AxisTransform, actions: EdgeActions, fine: Bool) -> (EdgeSetting, Int)? {
         // One finger only; a second finger or a new finger starts over.
@@ -70,10 +70,10 @@ struct EdgeSliderTracker {
             return nil
         }
         // +y is down in your frame, so up is negative travel.
-        let stepLength = Self.stepLength(active.action, fine: fine)
+        let stepLength = Self.stepLength(active.action, fine: fine) * active.speed.travel
         let steps = Int(((isVertical ? -p.y : p.x) - anchor) / stepLength)
         guard steps != 0 else { return nil }
         anchor += Double(steps) * stepLength
-        return (active, steps)
+        return (active, active.isReversed ? -steps : steps)
     }
 }

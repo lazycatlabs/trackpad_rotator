@@ -34,5 +34,8 @@ int32_t MTBDeviceCount(void);
 /// Fresh enumeration, used to detect devices being connected/disconnected.
 int32_t MTBProbeDeviceCount(void);
 bool MTBGetDeviceInfo(int32_t index, MTBDeviceInfo *out);
+/// One haptic tick on that device. False if it can't: no Force Touch, no such pattern, or not connected any more.
+/// A device's first tick can take half a second, so don't call it on the main thread.
+bool MTBTick(int32_t index, int32_t pattern);
 
 #endif

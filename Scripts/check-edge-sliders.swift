@@ -82,25 +82,37 @@ enum EdgeSliderCheck {
         precondition(steps(.keyboardBrightness) == steps(.volume)
             && steps(.keyboardBrightness, fine: true) == steps(.volume, fine: true))
 
-        let saved = EdgeActions(left: .init(action: .zoom, width: 15),
+        // An edge's speed changes how many steps the same slide takes, and reversing it only their direction.
+        for action in EdgeAction.allCases where action != .off {
+            func steps(_ speed: EdgeSpeed, reversed: Bool = false) -> Int {
+                let left = EdgeSetting(action: action, speed: speed, reversed: reversed)
+                return slide((-0.49, 0.45), (-0.49, -0.45), AxisTransform(), EdgeActions(left: left)).1
+            }
+            precondition(steps(.fast) > steps(.normal) && steps(.normal) > steps(.slow) && steps(.slow) >= 1, "\(action)")
+            // Custom shortcuts are recorded per direction, so they can't be reversed.
+            precondition(steps(.normal, reversed: true) == (action == .custom ? 1 : -1) * steps(.normal), "\(action)")
+        }
+
+        let saved = EdgeActions(left: .init(action: .zoom, width: 15, speed: .fast, reversed: true),
                                 top: .init(action: .custom, more: .init(keyCode: 40, modifiers: 1 << 20, label: "⌘K")))
         precondition(try! JSONDecoder().decode(EdgeActions.self, from: JSONEncoder().encode(saved)) == saved)
 
-        // Edges saved before they had a width get the default one and keep the rest.
+        // Edges saved before they had a width, speed and direction get the defaults and keep the rest.
         let older = Data(#"{"action":"custom","more":{"keyCode":40,"modifiers":1048576,"label":"⌘K"}}"#.utf8)
         precondition(try! JSONDecoder().decode(EdgeSetting.self, from: older) == saved.top && saved.top.width == 8)
 
         // Each trackpad's settings survive saving, and a field added later doesn't reset the others.
         func decode(_ json: Data) -> EdgeSliderSettings { try! JSONDecoder().decode(EdgeSliderSettings.self, from: json) }
-        let mine = EdgeSliderSettings(on: true, actions: saved, fine: true, haptics: false)
+        let mine = EdgeSliderSettings(on: true, actions: saved, fine: true, haptics: false, hapticStrength: .light)
         let json = try! JSONEncoder().encode(mine)
         precondition(decode(json) == mine)
         let fields = try! JSONSerialization.jsonObject(with: json) as! [String: Any]
         for (missing, expected) in [
-            ("on", EdgeSliderSettings(actions: saved, fine: true, haptics: false)),
-            ("actions", EdgeSliderSettings(on: true, fine: true, haptics: false)),
-            ("fine", EdgeSliderSettings(on: true, actions: saved, haptics: false)),
-            ("haptics", EdgeSliderSettings(on: true, actions: saved, fine: true)),
+            ("on", EdgeSliderSettings(actions: saved, fine: true, haptics: false, hapticStrength: .light)),
+            ("actions", EdgeSliderSettings(on: true, fine: true, haptics: false, hapticStrength: .light)),
+            ("fine", EdgeSliderSettings(on: true, actions: saved, haptics: false, hapticStrength: .light)),
+            ("haptics", EdgeSliderSettings(on: true, actions: saved, fine: true, hapticStrength: .light)),
+            ("hapticStrength", EdgeSliderSettings(on: true, actions: saved, fine: true, haptics: false)),
         ] {
             let older = try! JSONSerialization.data(withJSONObject: fields.filter { $0.key != missing })
             precondition(decode(older) == expected, "without \(missing)")

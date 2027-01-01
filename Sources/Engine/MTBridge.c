@@ -31,6 +31,11 @@ static bool (*pIsBuiltIn)(MTDeviceRef);
 static int (*pGetFamilyID)(MTDeviceRef, int *);
 static int (*pGetDims)(MTDeviceRef, int *, int *);
 static io_service_t (*pGetService)(MTDeviceRef);
+static int (*pGetDeviceID)(MTDeviceRef, uint64_t *);
+static CFTypeRef (*pCreateActuator)(uint64_t);
+static int (*pOpenActuator)(CFTypeRef);
+static int (*pCloseActuator)(CFTypeRef);
+static int (*pActuate)(CFTypeRef, int32_t, uint32_t, float, float);
 
 static pthread_mutex_t gLock = PTHREAD_MUTEX_INITIALIZER;
 static CFMutableArrayRef gDevices;
@@ -38,6 +43,11 @@ static MTBTouchHandler gHandler;
 static int gLoadState; // 0 = not tried, 1 = ok, -1 = failed
 
 #define MTB_MAX_TOUCHES 32
+#define MTB_MAX_DEVICES 8
+
+// One per device, opened on its first tick. Take gActuatorLock before gLock, never after it.
+static pthread_mutex_t gActuatorLock = PTHREAD_MUTEX_INITIALIZER;
+static CFTypeRef gActuators[MTB_MAX_DEVICES];
 
 static bool load(void) {
     if (gLoadState) return gLoadState > 0;
@@ -53,6 +63,11 @@ static bool load(void) {
     pGetFamilyID = dlsym(h, "MTDeviceGetFamilyID");
     pGetDims = dlsym(h, "MTDeviceGetSensorSurfaceDimensions");
     pGetService = dlsym(h, "MTDeviceGetService");
+    pGetDeviceID = dlsym(h, "MTDeviceGetDeviceID");
+    pCreateActuator = dlsym(h, "MTActuatorCreateFromDeviceID");
+    pOpenActuator = dlsym(h, "MTActuatorOpen");
+    pCloseActuator = dlsym(h, "MTActuatorClose");
+    pActuate = dlsym(h, "MTActuatorActuate");
     if (!pCreateList || !pRegister || !pStart) return false;
     gLoadState = 1;
     return true;
@@ -106,12 +121,53 @@ int32_t MTBStart(MTBTouchHandler handler) {
     return (int32_t)n;
 }
 
+static void closeActuator(int32_t index) {
+    if (!gActuators[index]) return;
+    pCloseActuator(gActuators[index]);
+    CFRelease(gActuators[index]);
+    gActuators[index] = NULL;
+}
+
+static bool openActuator(int32_t index) {
+    uint64_t id = 0;
+    pthread_mutex_lock(&gLock);
+    if (gDevices && index < CFArrayGetCount(gDevices)) {
+        pGetDeviceID((MTDeviceRef)CFArrayGetValueAtIndex(gDevices, index), &id);
+    }
+    pthread_mutex_unlock(&gLock);
+    CFTypeRef actuator = id ? pCreateActuator(id) : NULL;
+    if (!actuator) return false;
+    if (pOpenActuator(actuator) != 0) {
+        CFRelease(actuator);
+        return false;
+    }
+    gActuators[index] = actuator;
+    return true;
+}
+
+bool MTBTick(int32_t index, int32_t pattern) {
+    if (!load() || !pGetDeviceID || !pCreateActuator || !pOpenActuator || !pCloseActuator || !pActuate) return false;
+    if (index < 0 || index >= MTB_MAX_DEVICES) return false;
+    pthread_mutex_lock(&gActuatorLock);
+    bool ok = gActuators[index] && pActuate(gActuators[index], pattern, 0, 0, 0) == 0;
+    if (!ok) {
+        closeActuator(index); // stale, e.g. after the trackpad slept: open it again
+        ok = openActuator(index) && pActuate(gActuators[index], pattern, 0, 0, 0) == 0;
+    }
+    pthread_mutex_unlock(&gActuatorLock);
+    return ok;
+}
+
 void MTBStop(void) {
     pthread_mutex_lock(&gLock);
     CFMutableArrayRef list = gDevices;
     gDevices = NULL;
     gHandler = NULL;
     pthread_mutex_unlock(&gLock);
+    // Indexes may mean other devices next time.
+    pthread_mutex_lock(&gActuatorLock);
+    for (int32_t i = 0; i < MTB_MAX_DEVICES; i++) closeActuator(i);
+    pthread_mutex_unlock(&gActuatorLock);
     if (!list) return;
     CFIndex n = CFArrayGetCount(list);
     for (CFIndex i = 0; i < n; i++) {

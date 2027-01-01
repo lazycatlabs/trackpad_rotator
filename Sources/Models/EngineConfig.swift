@@ -73,9 +73,41 @@ struct AxisTransform: Equatable {
 
 /// What sliding one finger along an edge does.
 enum EdgeAction: String, CaseIterable, Identifiable, Codable {
-    case off, brightness, volume, keyboardBrightness, tracks, zoom, tabs, undo, custom
+    case off, brightness, volume, keyboardBrightness, tracks, seek, zoom, tabs, undo, custom
 
     var id: Self { self }
+}
+
+/// How fast an edge slider changes things as the finger moves.
+enum EdgeSpeed: String, CaseIterable, Identifiable, Codable {
+    case slow, normal, fast
+
+    var id: Self { self }
+
+    /// Multiplies the finger travel each step takes.
+    var travel: Double {
+        switch self {
+        case .slow: 2
+        case .normal: 1
+        case .fast: 0.5
+        }
+    }
+}
+
+/// How hard the trackpad taps back on each step of an edge slider.
+enum HapticStrength: String, CaseIterable, Identifiable, Codable {
+    case light, medium, strong
+
+    var id: Self { self }
+
+    /// The trackpad's own number for this tick (see `MTBTick`). Undocumented.
+    var pattern: Int32 {
+        switch self {
+        case .light: 3
+        case .medium: 4
+        case .strong: 6
+        }
+    }
 }
 
 /// A key press recorded by the user.
@@ -94,16 +126,24 @@ struct EdgeSetting: Equatable, Codable {
     var less: KeyShortcut?
     /// How far in from this edge, in mm, a finger can land to start a slide.
     var width = 8.0
+    var speed = EdgeSpeed.normal
+    /// Down or left is more, instead of up or right. Read `isReversed` instead.
+    var reversed = false
+
+    /// Custom shortcuts are recorded per direction, so there's nothing to reverse.
+    var isReversed: Bool { reversed && action != .custom }
 }
 
 extension EdgeSetting {
-    /// Settings saved before the width was added get its default.
+    /// A field missing from the saved value, because it was added later, gets its default. Add new fields here too.
     init(from decoder: Decoder) throws {
         let saved = try decoder.container(keyedBy: CodingKeys.self)
         action = try saved.decode(EdgeAction.self, forKey: .action)
         more = try saved.decodeIfPresent(KeyShortcut.self, forKey: .more)
         less = try saved.decodeIfPresent(KeyShortcut.self, forKey: .less)
         width = try saved.decodeIfPresent(Double.self, forKey: .width) ?? width
+        speed = try saved.decodeIfPresent(EdgeSpeed.self, forKey: .speed) ?? speed
+        reversed = try saved.decodeIfPresent(Bool.self, forKey: .reversed) ?? reversed
     }
 }
 
@@ -123,6 +163,7 @@ struct EdgeSliderSettings: Equatable, Codable {
     var fine = false
     /// A haptic tick on each step, on trackpads that have Force Touch.
     var haptics = true
+    var hapticStrength = HapticStrength.strong
 }
 
 extension EdgeSliderSettings {
@@ -134,6 +175,7 @@ extension EdgeSliderSettings {
         actions = try saved.decodeIfPresent(EdgeActions.self, forKey: .actions) ?? actions
         fine = try saved.decodeIfPresent(Bool.self, forKey: .fine) ?? fine
         haptics = try saved.decodeIfPresent(Bool.self, forKey: .haptics) ?? haptics
+        hapticStrength = try saved.decodeIfPresent(HapticStrength.self, forKey: .hapticStrength) ?? hapticStrength
     }
 }
 
