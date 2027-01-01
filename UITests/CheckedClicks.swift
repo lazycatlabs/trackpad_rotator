@@ -40,7 +40,11 @@ extension XCTestCase {
         let item = menu.menuItems[title] // not the app's: the Window menu has a Zoom of its own
         attempt("pick \(title) in \(menu)", until: done, file: file, line: line) {
             if !item.exists { menu.click() }
-            if eventually(within: 1, { item.exists }) { item.click() } // a cancelled click didn't open the menu
+            // A cancelled click didn't open the menu. The overlay can also close an open one, and `item.click()` would fail
+            // the test then: it points at the item, looks it up again and only then clicks.
+            if eventually(within: 1, { item.exists }) {
+                item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+            }
         }
     }
 }

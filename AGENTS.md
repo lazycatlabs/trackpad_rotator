@@ -28,7 +28,7 @@ Sources/
   DesignSystem/      Spacing, Radius, Opacity, Metrics.<Area>
   Engine/            Event tap, multitouch (MTBridge.c/.h), HID, dock and edge swipes
   Models/            EngineConfig, AxisTransform, Rotation, DeviceTarget
-  Repositories/      Settings (UserDefaults), permissions, trackpad, update installer
+  Repositories/      Settings (UserDefaults), permissions, trackpad, apps, update installer
   ViewModels/        StatusViewModel, SettingsViewModel, UpdateChecker
   Views/             Pages, sections, items (see §4)
 UITests/             XCUITest E2E tests (outside Sources so build.sh skips them)
@@ -69,7 +69,8 @@ tests never quit it or touch its settings and permissions. Don't test with `./bu
 
 The tests launch the app with `-uiTesting`, which uses a throwaway settings store and skips permission prompts
 (`isUITesting` in `SettingsRepository.swift`). Add `-firstLaunch` to start as a new install, which opens the tutorial,
-or `-keepSettings` to keep what the previous launch saved. They find controls by `accessibilityIdentifier`, so keep those stable
+`-keepSettings` to keep what the previous launch saved, or `-noMicrophoneLevel` to act as if the microphone has no level
+control. They find controls by `accessibilityIdentifier`, so keep those stable
 and add a test when you add a pane or control. Click with the helpers in `UITests/CheckedClicks.swift`: macOS sometimes cancels a
 click during a run, and they repeat one that did nothing. Still run the app and look at a UI change in light and dark mode.
 

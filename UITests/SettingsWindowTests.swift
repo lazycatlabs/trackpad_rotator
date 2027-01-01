@@ -266,6 +266,54 @@ final class SettingsWindowTests: XCTestCase {
         snapshot("edge-keyboard-brightness")
     }
 
+    func testMicrophoneLevelIsChosenAndKept() {
+        openSettings()
+        show("Gestures")
+        flip("edgeSliders.external")
+        choose("Microphone level", for: "bottom")
+        flip("edgeSliders.fine")
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            showEdgeSliders(of: "Magic Trackpad")
+            expectEdgeSliders(["Brightness", "Volume", "Off", "Microphone level"], fine: true, haptics: true)
+        }
+        snapshot("edge-microphone-level")
+    }
+
+    func testMicrophoneWithoutALevelIsExplained() {
+        relaunch("-noMicrophoneLevel") // stands in for such a microphone
+        let caption = element("edgeSliders.noMicrophoneLevel")
+        flip("edgeSliders.external")
+        XCTAssertFalse(caption.exists, "no edge changes the microphone's level")
+        choose("Microphone level", for: "top")
+        XCTAssertTrue(caption.waitForExistence(timeout: 3))
+        snapshot("edge-microphone-without-level")
+        showEdgeSliders(of: "Built‑in trackpad")
+        XCTAssertTrue(caption.waitForNonExistence(timeout: 3), "the action is the other trackpad's")
+        showEdgeSliders(of: "Magic Trackpad")
+        XCTAssertTrue(caption.waitForExistence(timeout: 3))
+        choose("Off", for: "top")
+        XCTAssertTrue(caption.waitForNonExistence(timeout: 3))
+    }
+
+    func testSwitchingAppsIsChosenAndKept() {
+        openSettings()
+        show("Gestures")
+        flip("edgeSliders.external")
+        choose("Switch apps", for: "bottom")
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            showEdgeSliders(of: "Magic Trackpad")
+            expectEdgeSliders(["Brightness", "Volume", "Off", "Switch apps"], fine: false, haptics: true)
+            showEdgeSliders(of: "Built‑in trackpad")
+            XCTAssertEqual(element("edgeSliders.bottom").value as? String, "Off", "the action is the other trackpad's")
+        }
+        showEdgeSliders(of: "Magic Trackpad")
+        snapshot("edge-switch-apps")
+    }
+
     func testCustomShortcutIsRecorded() {
         openSettings()
         show("Gestures")
@@ -393,6 +441,83 @@ final class SettingsWindowTests: XCTestCase {
             showEdgeSliders(of: "Built‑in trackpad")
             XCTAssertEqual(options("left").value as? String, "Normal", "the speed is the other trackpad's")
         }
+    }
+
+    func testAnAppCanHaveItsOwnEdges() {
+        openSettings()
+        show("Gestures")
+        let shownApp = { self.element("edgeSliders.app").value as? String }
+        let add = element("edgeSliders.app.add"), remove = element("edgeSliders.app.remove")
+        let normal = ["Brightness", "Volume", "Zoom", "Off"], finder = ["Brightness", "Volume", "Undo / redo", "Seek in video"]
+        XCTAssertFalse(add.isEnabled, "this trackpad is off")
+        flip("edgeSliders.external")
+        choose("Zoom", for: "top")
+        XCTAssertEqual(shownApp(), "All apps")
+        XCTAssertFalse(remove.isEnabled, "there's no app to remove")
+
+        pick("Finder", in: add, until: { shownApp() == "Finder" })
+        expectEdgeSliders(normal, fine: false, haptics: true) // starts as a copy
+        choose("Undo / redo", for: "top")
+        choose("Seek in video", for: "bottom")
+        XCTAssertTrue(element("preview.bottom").waitForExistence(timeout: 3), "the preview shows the app's edges")
+        snapshot("edge-app-profile")
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            showEdgeSliders(of: "Magic Trackpad")
+            choose("Finder", for: "app")
+            expectEdgeSliders(finder, fine: false, haptics: true)
+            choose("All apps", for: "app")
+            expectEdgeSliders(normal, fine: false, haptics: true)
+            XCTAssertTrue(element("preview.bottom").waitForNonExistence(timeout: 3), "off in the normal edges")
+            choose("Finder", for: "app")
+            showEdgeSliders(of: "Built‑in trackpad")
+            XCTAssertEqual(shownApp(), "All apps", "the app is the other trackpad's")
+            expectEdgeSliders(["Brightness", "Volume", "Off", "Off"], fine: false, haptics: true)
+        }
+
+        showEdgeSliders(of: "Magic Trackpad")
+        XCTAssertEqual(shownApp(), "Finder")
+        click(remove, until: { shownApp() == "All apps" })
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            showEdgeSliders(of: "Magic Trackpad")
+            expectEdgeSliders(normal, fine: false, haptics: true)
+            let picker = element("edgeSliders.app")
+            click(picker, until: { picker.menuItems["All apps"].exists })
+            XCTAssertFalse(picker.menuItems["Finder"].exists, "removed")
+            app.typeKey(.escape, modifierFlags: [])
+        }
+    }
+
+    func testAppsOpenedLaterCanBeAdded() throws {
+        try XCTSkipUnless(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Chess").isEmpty,
+                          "Chess is open already, and the test would quit it")
+        openSettings()
+        show("Gestures")
+        flip("edgeSliders.external")
+        let add = element("edgeSliders.app.add"), chess = XCUIApplication(bundleIdentifier: "com.apple.Chess")
+        click(add, until: { add.menuItems["Finder"].exists })
+        XCTAssertFalse(add.menuItems["Chess"].exists, "not running yet")
+        app.typeKey(.escape, modifierFlags: [])
+        addTeardownBlock { @MainActor in chess.terminate() }
+        chess.launch()
+        app.activate()
+        pick("Chess", in: add, until: { self.element("edgeSliders.app").value as? String == "Chess" })
+    }
+
+    func testAnAppThatIsNotRunningCanBeChosen() {
+        openSettings()
+        show("Gestures")
+        flip("edgeSliders.external")
+        let choose = app.buttons["Choose"]
+        pick("Choose an app…", in: element("edgeSliders.app.add"), until: { choose.exists })
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        pause(1)
+        app.typeText("/System/Applications/Chess.app\r")
+        pause(1)
+        click(choose, until: { element("edgeSliders.app").value as? String == "Chess" })
+        expectEdgeSliders(["Brightness", "Volume", "Off", "Off"], fine: false, haptics: true)
     }
 
     func testPreviewShowsTheEdgeAreasToScale() {
