@@ -1,0 +1,77 @@
+import CoreAudio
+
+/// The input level of the microphone the Mac is using. macOS has no key for it, so this goes through Core Audio,
+/// which doesn't need the Microphone permission for it. A call can block while a device wakes up: stay off the main thread.
+enum MicrophoneLevel {
+    /// What the last step asked for, and what the microphone made of it: each has its own set of levels and takes the
+    /// nearest. The next step goes on from what was asked, or fine steps could keep rounding back to the same level.
+    private static let last = Locked<(device: AudioObjectID, asked: [Float], got: [Float])?>(nil)
+
+    /// Moves the level one step. False if that did nothing: it's at the end already, or can't be set.
+    static func step(up: Bool, fine: Bool) -> Bool {
+        guard let device else { return false }
+        let controls = controls(of: device)
+        let now = levels(of: device, controls)
+        guard !controls.isEmpty, now.count == controls.count else { return false }
+        let from = last.get().flatMap { $0.device == device && $0.got == now ? $0.asked : nil } ?? now
+        let asked = stepped(from, up: up, fine: fine)
+        guard asked != from else { return false }
+        var changed = false
+        for (control, level) in zip(controls, asked) {
+            var address = volume(control), level = level
+            let size = UInt32(MemoryLayout<Float>.size)
+            if AudioObjectSetPropertyData(device, &address, 0, nil, size, &level) == noErr { changed = true }
+        }
+        if changed { last.set((device, asked, levels(of: device, controls))) }
+        return changed
+    }
+
+    /// Each channel's level one step on: 1/16 of the range like the volume keys, or 1/64. The loudest channel moves
+    /// by the step and the others in proportion, which keeps their balance. From silence they all rise together.
+    static func stepped(_ levels: [Float], up: Bool, fine: Bool) -> [Float] {
+        let loudest = levels.max() ?? 0, step: Float = fine ? 1 / 64 : 1 / 16
+        let target = min(max(loudest + (up ? step : -step), 0), 1)
+        return levels.map { loudest > 0 ? $0 / loudest * target : target }
+    }
+
+    // MARK: - Core Audio
+
+    /// Looked up every time: it changes when headphones connect.
+    private static var device: AudioObjectID? {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        let address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        let id = read(address, of: system, as: AudioObjectID(kAudioObjectUnknown))
+        return id == kAudioObjectUnknown ? nil : id
+    }
+
+    /// The main level control, or else those of the left and right channel (the same one on a mono microphone).
+    private static func controls(of device: AudioObjectID) -> [AudioObjectPropertyElement] {
+        func canSet(_ control: AudioObjectPropertyElement) -> Bool {
+            var address = volume(control), settable: DarwinBoolean = false
+            return AudioObjectHasProperty(device, &address)
+                && AudioObjectIsPropertySettable(device, &address, &settable) == noErr && settable.boolValue
+        }
+        if canSet(kAudioObjectPropertyElementMain) { return [kAudioObjectPropertyElementMain] }
+        let address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyPreferredChannelsForStereo,
+                                                 mScope: kAudioObjectPropertyScopeInput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        let (left, right) = read(address, of: device, as: (UInt32(1), UInt32(2))) ?? (1, 2)
+        return (left == right ? [left] : [left, right]).filter(canSet)
+    }
+
+    private static func levels(of device: AudioObjectID, _ controls: [AudioObjectPropertyElement]) -> [Float] {
+        controls.compactMap { read(volume($0), of: device, as: Float(0)) }
+    }
+
+    private static func volume(_ control: AudioObjectPropertyElement) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar,
+                                   mScope: kAudioObjectPropertyScopeInput, mElement: control)
+    }
+
+    private static func read<T: BitwiseCopyable>(_ address: AudioObjectPropertyAddress, of object: AudioObjectID, as empty: T) -> T? {
+        var address = address, value = empty, size = UInt32(MemoryLayout<T>.size)
+        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : nil
+    }
+}

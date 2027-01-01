@@ -251,6 +251,21 @@ final class SettingsWindowTests: XCTestCase {
         snapshot("edge-keyboard-brightness")
     }
 
+    func testMicrophoneLevelIsChosenAndKept() {
+        openSettings()
+        show("Gestures")
+        flip("edgeSliders.external")
+        choose("Microphone level", for: "bottom")
+        flip("edgeSliders.fine")
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            showEdgeSliders(of: "Magic Trackpad")
+            expectEdgeSliders(["Brightness", "Volume", "Off", "Microphone level"], fine: true, haptics: true)
+        }
+        snapshot("edge-microphone-level")
+    }
+
     func testCustomShortcutIsRecorded() {
         openSettings()
         show("Gestures")

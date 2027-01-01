@@ -42,7 +42,7 @@ struct EdgeSliderSection: View {
                     .help("How strong the haptic feedback is")
                     .accessibilityIdentifier("edgeSliders.hapticStrength")
                 }
-                Toggle("Fine steps for volume and brightness", isOn: shown.fine)
+                Toggle("Fine steps for volume, brightness and mic", isOn: shown.fine)
                     .toggleStyle(.checkbox)
                     .accessibilityIdentifier("edgeSliders.fine")
             }
@@ -167,6 +167,7 @@ private extension EdgeAction {
         case .brightness: "Brightness"
         case .volume: "Volume"
         case .keyboardBrightness: "Keyboard brightness"
+        case .microphone: "Microphone level"
         case .tracks: "Previous / next track"
         case .seek: "Seek in video"
         case .zoom: "Zoom"

@@ -81,6 +81,29 @@ enum EdgeSliderCheck {
             && steps(.zoom) > steps(.tracks) && steps(.tracks) >= 1)
         precondition(steps(.keyboardBrightness) == steps(.volume)
             && steps(.keyboardBrightness, fine: true) == steps(.volume, fine: true))
+        precondition(steps(.microphone) == steps(.volume) && steps(.microphone, fine: true) == steps(.volume, fine: true))
+
+        // The microphone's level: 16 steps from silent to full, or 64 fine ones, then it stays there.
+        for (fine, count) in [(false, 16), (true, 64)] {
+            for up in [true, false] {
+                var levels: [Float] = [up ? 0 : 1]
+                for i in 1...count {
+                    let before = levels
+                    levels = MicrophoneLevel.stepped(levels, up: up, fine: fine)
+                    precondition(levels != before, "step \(i) of \(count)")
+                }
+                precondition(levels == [up ? 1 : 0])
+                precondition(MicrophoneLevel.stepped(levels, up: up, fine: fine) == levels, "already at the end")
+            }
+        }
+        precondition(MicrophoneLevel.stepped([0.98], up: true, fine: false) == [1], "the last step is shorter")
+        precondition(MicrophoneLevel.stepped([0.01], up: false, fine: true) == [0])
+        // With a level per channel, the loudest moves by the step and the balance stays.
+        precondition(MicrophoneLevel.stepped([0.5, 0.25], up: true, fine: false) == [0.5625, 0.28125])
+        precondition(MicrophoneLevel.stepped([0.4, 0.8], up: false, fine: true).last == 0.8 - 1 / 64)
+        precondition(MicrophoneLevel.stepped([1, 0.5], up: true, fine: false) == [1, 0.5], "the loudest is at the end")
+        precondition(MicrophoneLevel.stepped([0.05, 0.02], up: false, fine: false) == [0, 0])
+        precondition(MicrophoneLevel.stepped([0, 0], up: true, fine: false) == [0.0625, 0.0625])
 
         // An edge's speed changes how many steps the same slide takes, and reversing it only their direction.
         for action in EdgeAction.allCases where action != .off {
