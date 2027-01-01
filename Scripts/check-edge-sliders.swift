@@ -118,6 +118,21 @@ enum EdgeSliderCheck {
             precondition(decode(older) == expected, "without \(missing)")
         }
 
+        // An app with a profile gets its own edges; any other app, or none, the normal ones. Each can be changed alone.
+        let finder = "com.apple.finder"
+        var apps = mine
+        apps.profiles = [.init(id: finder, name: "Finder", actions: all), .init(id: "other", name: "Other")]
+        precondition(apps[app: finder] == all && apps[app: "other"] == EdgeActions())
+        precondition(apps[app: "unknown"] == saved && apps[app: nil] == saved && mine[app: finder] == saved)
+        precondition(decode(try! JSONEncoder().encode(apps)) == apps)
+        apps[app: finder].bottom.action = .zoom
+        apps[app: "unknown"].top.action = .tabs
+        precondition(apps[app: finder].bottom.action == .zoom && apps[app: finder].top == all.top)
+        precondition(apps.actions.top.action == .tabs && apps.actions.bottom == saved.bottom && apps[app: "other"] == EdgeActions())
+        // Settings saved before there were profiles keep everything else.
+        let withoutProfiles = try! JSONSerialization.data(withJSONObject: fields.filter { $0.key != "profiles" })
+        precondition(decode(withoutProfiles) == mine && mine.profiles.isEmpty)
+
         var c = EngineConfig()
         c.edgeSlidersOnly = true
         precondition(c.remaps, "sliders only is ignored while no trackpad has sliders")
