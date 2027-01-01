@@ -7,21 +7,33 @@ struct MenuBarPage: View {
     @Environment(\.openWindow) private var openWindow
     @State private var showPermissions = false
     @State private var showCorners = false
+    /// How tall the panel can be; a longer one scrolls. Until it opens somewhere, what fits every screen.
+    @State private var room = NSScreen.screens.map { roomBelowMenuBar(of: $0) }.min() ?? .infinity
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            panel
-            ScrollView { panel }
+        AsTallAsContent(upTo: room) {
+            VStack(spacing: 0) {
+                ScrollView { settingsList }
+                    .scrollBounceBehavior(.basedOnSize)
+                buttons
+            }
         }
-        .frame(maxHeight: roomBelowMenuBar)
+        .frame(width: Metrics.MenuBar.width)
+        // The panel becomes the key window each time it opens, on whichever screen's menu bar was clicked.
+        // The first time it already is when this view appears.
+        .onAppear { fit(NSApp.keyWindow) }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { fit($0.object as? NSWindow) }
     }
 
-    /// On the smallest screen, since the panel can open on any of them. A longer panel scrolls.
-    private var roomBelowMenuBar: CGFloat {
-        (NSScreen.screens.map { $0.visibleFrame.maxY - $0.frame.minY }.min() ?? .infinity) - Spacing.md
+    private func fit(_ panel: NSWindow?) {
+        if let screen = panel?.screen { room = Self.roomBelowMenuBar(of: screen) }
     }
 
-    private var panel: some View {
+    private static func roomBelowMenuBar(of screen: NSScreen) -> CGFloat {
+        screen.visibleFrame.maxY - screen.frame.minY - Spacing.md
+    }
+
+    private var settingsList: some View {
         @Bindable var settings = settings
         return VStack(alignment: .leading, spacing: Spacing.xl) {
             HStack {
@@ -54,19 +66,40 @@ struct MenuBarPage: View {
                 Label("Permissions", systemImage: status.allPermissionsGranted
                       ? "checkmark.shield" : "exclamationmark.shield")
             }
-            Divider()
-            HStack {
-                Button("Touch Preview & Settings…") {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openWindow(id: "main")
-                }
-                .accessibilityIdentifier("menuBar.openMain")
-                Spacer()
-                Button("Quit") { NSApp.terminate(nil) }
-                    .accessibilityIdentifier("menuBar.quit")
-            }
         }
         .padding(Metrics.MenuBar.padding)
-        .frame(width: Metrics.MenuBar.width)
+    }
+
+    /// Always visible, however long the settings are.
+    @ViewBuilder private var buttons: some View {
+        Divider().padding(.horizontal, Metrics.MenuBar.padding)
+        HStack {
+            Button("Touch Preview & Settings…") {
+                NSApp.activate(ignoringOtherApps: true)
+                openWindow(id: "main")
+            }
+            .accessibilityIdentifier("menuBar.openMain")
+            Spacer()
+            Button("Quit") { NSApp.terminate(nil) }
+                .accessibilityIdentifier("menuBar.quit")
+        }
+        .padding(Metrics.MenuBar.padding)
+    }
+}
+
+/// As tall as its content, up to a limit: then a scroll view in it gets what's left. It ignores the height it's offered:
+/// the menu bar panel's window first offers almost none, and a scroll view would settle for that.
+private struct AsTallAsContent: Layout {
+    var limit: CGFloat
+
+    init(upTo limit: CGFloat) { self.limit = limit }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let content = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        return CGSize(width: content.width, height: min(content.height, limit))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
