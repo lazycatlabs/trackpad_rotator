@@ -40,11 +40,16 @@ extension XCTestCase {
         let item = menu.menuItems[title] // not the app's: the Window menu has a Zoom of its own
         attempt("pick \(title) in \(menu)", until: done, file: file, line: line) {
             if !item.exists { menu.click() }
-            // A cancelled click didn't open the menu. The overlay can also close an open one, and `item.click()` would fail
-            // the test then: it points at the item, looks it up again and only then clicks.
-            if eventually(within: 1, { item.exists }) {
-                item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-            }
+            // A cancelled click didn't open the menu. The overlay can also close an open one, right up to the click, and
+            // clicking the item or a coordinate of it would fail the test then: both look it up again. So this looks it
+            // up once, which may fail, and clicks that place on the screen.
+            if eventually(within: 1, { item.exists }), let frame = try? item.snapshot().frame { click(at: frame) }
         }
+    }
+
+    private func click(at frame: CGRect) {
+        let window = XCUIApplication().windows.firstMatch, origin = window.frame.origin // the app itself has no place
+        window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y)).click()
     }
 }
