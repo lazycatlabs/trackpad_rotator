@@ -74,19 +74,29 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertEqual(shown, edges, file: file, line: line)
     }
 
-    /// Picks an edge's action, or the haptic strength.
-    private func choose(_ title: String, for setting: String) {
-        let picker = reveal("edgeSliders.\(setting)")
+    /// Picks an edge's action, or the haptic strength. Or a corner's action, in `cornerTaps`.
+    private func choose(_ title: String, for setting: String, in section: String = "edgeSliders") {
+        let picker = reveal("\(section).\(setting)")
         pick(title, in: picker, until: { picker.value as? String == title })
     }
 
     /// Scrolls to a control: XCUITest doesn't always scroll to a row just below the fold, and clicks the window's edge instead.
+    @discardableResult
     private func reveal(_ id: String) -> XCUIElement {
         let target = element(id), scroll = app.scrollViews.containing(.any, identifier: id).firstMatch
         if scroll.exists, !scroll.frame.contains(target.frame) { // "Enabled" isn't in a scroll view
             scroll.scroll(byDeltaX: 0, deltaY: scroll.frame.midY - target.frame.midY)
         }
         return target
+    }
+
+    /// Shows one trackpad's corners and checks their actions: top left, top right, bottom left and bottom right.
+    private func expectCorners(_ actions: [String], of trackpad: String, file: StaticString = #filePath, line: UInt = #line) {
+        reveal("cornerTaps.device")
+        select(trackpad, in: "cornerTaps.device", file: file, line: line)
+        let shown = { ["topLeft", "topRight", "bottomLeft", "bottomRight"].map { self.element("cornerTaps.\($0)").value as? String } }
+        _ = eventually { shown() == actions }
+        XCTAssertEqual(shown(), actions, trackpad, file: file, line: line)
     }
 
     /// Records ⇧⌘K.
@@ -533,6 +543,61 @@ final class SettingsWindowTests: XCTestCase {
         show("Gestures")
         showEdgeSliders(of: "Built‑in trackpad")
         XCTAssertTrue(left.waitForNonExistence(timeout: 3), "this trackpad is off")
+    }
+
+    func testEachTrackpadHasItsOwnCorners() {
+        openSettings()
+        show("Gestures")
+        let allOff = ["Off", "Off", "Off", "Off"]
+        expectCorners(allOff, of: "Built‑in trackpad")
+        expectCorners(allOff, of: "Magic Trackpad")
+        choose("Mute", for: "topLeft", in: "cornerTaps")
+        choose("Press a shortcut", for: "topRight", in: "cornerTaps")
+        choose("Play / pause", for: "bottomRight", in: "cornerTaps")
+        record(in: reveal("cornerTaps.topRight.shortcut"))
+
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            expectCorners(["Mute", "Press a shortcut", "Off", "Play / pause"], of: "Magic Trackpad")
+            XCTAssertEqual(element("cornerTaps.topRight.shortcut").value as? String, "⇧⌘K")
+            reveal("cornerTaps.bottomRight")
+            snapshot("corner-taps")
+            expectCorners(allOff, of: "Built‑in trackpad")
+            XCTAssertFalse(element("cornerTaps.topRight.shortcut").exists, "the shortcut is the other trackpad's")
+        }
+    }
+
+    func testCornerOpensTheAppChosen() {
+        openSettings()
+        show("Gestures")
+        expectCorners(["Off", "Off", "Off", "Off"], of: "Built‑in trackpad")
+        choose("Open an app", for: "bottomLeft", in: "cornerTaps")
+        let button = reveal("cornerTaps.bottomLeft.app"), panel = app.windows["open-panel"]
+        XCTAssertEqual(button.value as? String, "Not set")
+        click(button, until: { panel.exists })
+        button.click()
+        XCTAssertTrue(eventually { app.windows.matching(identifier: "open-panel").count == 1 }, "a second click doesn't stack another one")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(button.value as? String, "Not set", "Escape cancels")
+
+        click(button, until: { panel.exists })
+        let open = panel.buttons["OKButton"]
+        attempt("pick Calculator", until: { open.isEnabled }) {
+            app.typeKey("g", modifierFlags: [.command, .shift]) // asks for a path
+            pause(1) // while its sheet slides in
+            app.typeText("/System/Applications/Calculator.app\n")
+        }
+        select("Magic Trackpad", in: "cornerTaps.device") // the app is still for the trackpad it was asked for
+        click(open, until: { !panel.exists })
+        for relaunched in [false, true] {
+            if relaunched { relaunch("-keepSettings") }
+            expectCorners(["Off", "Off", "Open an app", "Off"], of: "Built‑in trackpad")
+            XCTAssertEqual(element("cornerTaps.bottomLeft.app").value as? String, "Calculator")
+            reveal("cornerTaps.bottomRight")
+            snapshot("corner-open-app")
+            expectCorners(["Off", "Off", "Off", "Off"], of: "Magic Trackpad")
+        }
     }
 
     /// Up to 1.7.0 both trackpads shared everything but their on/off switch. Launch arguments stand in for

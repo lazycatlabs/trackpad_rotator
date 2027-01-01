@@ -14,13 +14,18 @@ final class SettingsViewModel {
         }
     }
 
-    /// Whose edge sliders the settings show: the built-in trackpad's or the Magic Trackpad's.
+    /// Whose edge sliders and corners the settings show: the built-in trackpad's or the Magic Trackpad's.
     var showsBuiltInEdgeSliders: Bool
     var shownEdgeSliders: EdgeSliderSettings {
         get { showsBuiltInEdgeSliders ? config.builtInEdgeSliders : config.externalEdgeSliders }
         set {
             if showsBuiltInEdgeSliders { config.builtInEdgeSliders = newValue } else { config.externalEdgeSliders = newValue }
         }
+    }
+
+    var shownCorners: CornerActions {
+        get { showsBuiltInEdgeSliders ? config.builtInCorners : config.externalCorners }
+        set { if showsBuiltInEdgeSliders { config.builtInCorners = newValue } else { config.externalCorners = newValue } }
     }
 
     /// Whose edges the settings show: an app's (its bundle id), or nil for the ones every other app uses.

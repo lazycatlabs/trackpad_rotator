@@ -24,6 +24,7 @@ struct DeviceSnapshot: Identifiable {
     var edgeSlider = EdgeSliderTracker()
     /// The app that was in front when the fingers landed: switching apps doesn't change a slide.
     var edgeApp: String?
+    var cornerTap = CornerTapTracker()
 
     var widthMM: Double { Double(info.width) / 100 }
     var heightMM: Double { Double(info.height) / 100 }
@@ -139,7 +140,7 @@ final class TouchMonitor: Sendable {
         }
     }
 
-    func handle(index: Int32, touches: UnsafePointer<MTBTouch>?, count: Int32) {
+    func handle(index: Int32, touches: UnsafePointer<MTBTouch>?, count: Int32, time: Double) {
         var points: [TouchPoint] = []
         if let touches, count > 0 {
             points.reserveCapacity(Int(count))
@@ -152,8 +153,9 @@ final class TouchMonitor: Sendable {
         let cfg = SettingsRepository.engine.get()
         let app = frontApp.get()
         let edgeSwipeOn = cfg.remaps && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
-        let (openNotificationCenter, landed) = devices.mutate { map -> (Bool, Bool) in
-            guard var d = map[index] else { return (false, false) }
+        typealias CornerTap = (CornerSetting, EdgeSliderSettings)
+        let (openNotificationCenter, cornerTap, landed) = devices.mutate { map -> (Bool, CornerTap?, Bool) in
+            guard var d = map[index] else { return (false, nil, false) }
             d.touches = points
             let touching = points.filter(\.isTouching)
             if !touching.isEmpty { d.lastTouch = now }
@@ -186,9 +188,9 @@ final class TouchMonitor: Sendable {
 
             let wasSwitching = d.edgeSlider.isSwitchingApps
             let sliders = d.info.builtIn ? cfg.builtInEdgeSliders : cfg.externalEdgeSliders
+            // Only the trackpads being remapped are turned; the others sit the usual way.
+            let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
             if cfg.enabled, d.isTrackpad, sliders.on {
-                // Only the trackpads being remapped are turned; the others sit the usual way.
-                let transform = d.matches(cfg.target) ? cfg.transform : AxisTransform()
                 if let (setting, steps) = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
                                                               transform: transform, actions: sliders[app: d.edgeApp], fine: sliders.fine) {
                     onSlide(.step(setting, steps, sliders, device: index))
@@ -197,16 +199,33 @@ final class TouchMonitor: Sendable {
                 d.edgeSlider = EdgeSliderTracker()
             }
             if !wasSwitching, d.edgeSlider.isSwitchingApps { watchForStall() }
+
+            var cornerTap: CornerTap?
+            if cfg.enabled, d.isTrackpad {
+                if let corner = d.cornerTap.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
+                                                   transform: transform, time: time) {
+                    cornerTap = ((d.info.builtIn ? cfg.builtInCorners : cfg.externalCorners)[corner], sliders)
+                }
+            } else {
+                d.cornerTap = CornerTapTracker()
+            }
             map[index] = d
             // ⌘ is shared: a slide on another trackpad can still be switching.
             if wasSwitching, !map.values.contains(where: \.edgeSlider.isSwitchingApps) { onSlide(.endSwitchingApps) }
-            return (fired, landed)
+            return (fired, cornerTap, landed)
         }
         if landed, cfg.remaps, cfg.applyToPointer, !cfg.transform.isIdentity {
             DispatchQueue.main.async { MainActor.assumeIsolated { EventTapController.shared.fingerDown() } }
         }
         if openNotificationCenter {
             DispatchQueue.main.async { NotificationCenterUI.open() }
+        }
+        if let (setting, sliders) = cornerTap {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    EdgeKeys.perform(setting, haptic: sliders.haptics ? (index, sliders.hapticStrength) : nil)
+                }
+            }
         }
     }
 
@@ -277,6 +296,6 @@ final class TouchMonitor: Sendable {
     }
 }
 
-private let touchHandler: MTBTouchHandler = { index, touches, count, _ in
-    TouchMonitor.shared.handle(index: index, touches: touches, count: count)
+private let touchHandler: MTBTouchHandler = { index, touches, count, time in
+    TouchMonitor.shared.handle(index: index, touches: touches, count: count, time: time)
 }
