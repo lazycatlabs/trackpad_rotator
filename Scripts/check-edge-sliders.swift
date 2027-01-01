@@ -311,12 +311,12 @@ enum EdgeSliderCheck {
         func finger(_ id: Int32 = 1, at mm: Double, state: Int32 = 4) -> MTBTouch {
             MTBTouch(identifier: id, state: state, x: 0.01, y: Float(0.1 + mm / height), size: 1, angle: 0)
         }
-        func frame(_ monitor: TouchMonitor, _ fingers: MTBTouch...) {
-            monitor.handle(index: 0, touches: fingers, count: Int32(fingers.count), time: 0)
+        func frame(_ monitor: TouchMonitor, _ fingers: MTBTouch..., on index: Int32 = 0) {
+            monitor.handle(index: index, touches: fingers, count: Int32(fingers.count), time: 0)
         }
         /// One finger up the left edge, in mm from where it landed.
-        func slide(_ monitor: TouchMonitor, _ travel: ClosedRange<Int>) {
-            for mm in travel { frame(monitor, finger(at: Double(mm))) }
+        func slide(_ monitor: TouchMonitor, _ travel: ClosedRange<Int>, on index: Int32 = 0) {
+            for mm in travel { frame(monitor, finger(at: Double(mm)), on: index) }
         }
         let now = CFAbsoluteTimeGetCurrent
 
@@ -373,6 +373,24 @@ enum EdgeSliderCheck {
                 precondition(!log.get().contains("end"), "\(setting.action) for \(mm) mm, \(name): \(log.get())")
             }
         }
+
+        // With slides on two trackpads at once, ⌘ stays down until both are over, one by one or together.
+        func startOnTwo() -> (TouchMonitor, Locked<[String]>) {
+            let (monitor, log) = start(config())
+            monitor.replaceDevices(with: pad(0).merging(pad(1)) { first, _ in first })
+            slide(monitor, 0...15)
+            slide(monitor, 0...15, on: 1)
+            return (monitor, log)
+        }
+        let both = ["apps 1 on 0", "apps 1 on 1"]
+        let (lifted, liftedLog) = startOnTwo()
+        frame(lifted)
+        precondition(liftedLog.get() == both, "one finger lifted: \(liftedLog.get())")
+        frame(lifted, on: 1)
+        precondition(liftedLog.get() == both + ["end"], "both lifted: \(liftedLog.get())")
+        let (stalled, stalledLog) = startOnTwo()
+        precondition(!stalled.endStalledSlides(now: now() + 2))
+        precondition(stalledLog.get() == both + ["end"], "both stalled: \(stalledLog.get())")
     }
 
     /// A slide keeps the edges it started with when another app comes to the front halfway; the next one gets that app's.
