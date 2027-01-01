@@ -35,7 +35,7 @@ final class SettingsWindowTests: XCTestCase {
     /// Clicks a toggle.
     private func flip(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
         let before = isOn(id)
-        click(element(id), until: { isOn(id) != before }, file: file, line: line)
+        click(reveal(id), until: { isOn(id) != before }, file: file, line: line)
     }
 
     /// Picks one segment of a segmented control.
@@ -76,12 +76,17 @@ final class SettingsWindowTests: XCTestCase {
 
     /// Picks an edge's action, or the haptic strength.
     private func choose(_ title: String, for setting: String) {
-        let picker = element("edgeSliders.\(setting)"), scroll = app.scrollViews.containing(.any, identifier: picker.identifier).firstMatch
-        // XCUITest doesn't always scroll to a row just below the fold, and clicks the window's edge instead.
-        if !scroll.frame.contains(picker.frame) {
-            scroll.scroll(byDeltaX: 0, deltaY: scroll.frame.midY - picker.frame.midY)
-        }
+        let picker = reveal("edgeSliders.\(setting)")
         pick(title, in: picker, until: { picker.value as? String == title })
+    }
+
+    /// Scrolls to a control: XCUITest doesn't always scroll to a row just below the fold, and clicks the window's edge instead.
+    private func reveal(_ id: String) -> XCUIElement {
+        let target = element(id), scroll = app.scrollViews.containing(.any, identifier: id).firstMatch
+        if scroll.exists, !scroll.frame.contains(target.frame) { // "Enabled" isn't in a scroll view
+            scroll.scroll(byDeltaX: 0, deltaY: scroll.frame.midY - target.frame.midY)
+        }
+        return target
     }
 
     /// Records ⇧⌘K.
