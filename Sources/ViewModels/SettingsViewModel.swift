@@ -49,7 +49,10 @@ final class SettingsViewModel {
     }
 
     func chooseEdgeProfileApp() async {
-        if let app = await AppsRepository.choose() { addEdgeProfile(app) }
+        let builtIn = showsBuiltInEdgeSliders
+        guard let app = await AppsRepository.choose() else { return }
+        showsBuiltInEdgeSliders = builtIn // the other trackpad may be shown by now
+        addEdgeProfile(app)
     }
 
     func removeShownEdgeProfile() {
