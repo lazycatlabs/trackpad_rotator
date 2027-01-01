@@ -32,7 +32,7 @@ struct EdgeSliderTracker {
     /// Millimetres of travel per step: longer where one step too many is annoying.
     static func stepLength(_ action: EdgeAction, fine: Bool) -> Double {
         switch action {
-        case .off, .brightness, .volume, .keyboardBrightness: fine ? 2.5 : 5
+        case .off, .brightness, .volume, .keyboardBrightness, .microphone: fine ? 2.5 : 5
         case .seek, .zoom, .tabs, .apps, .undo, .custom: 10
         case .tracks: 25
         }
