@@ -9,6 +9,8 @@ final class StatusViewModel {
     private(set) var tapRunning = false
     private(set) var multitouchAvailable = false
     private(set) var devices: [DeviceSnapshot] = []
+    /// Kept up to date only while `watchMicrophone` runs.
+    private(set) var microphoneIsAdjustable = true
 
     var allPermissionsGranted: Bool { accessibilityGranted && inputMonitoringGranted }
 
@@ -50,6 +52,14 @@ final class StatusViewModel {
         let snap = trackpad.devices()
         if snap.map(\.info.index) != devices.map(\.info.index) || snap.count != devices.count {
             devices = snap
+        }
+    }
+
+    /// Checks the microphone in use every 2 seconds until cancelled: it changes when headphones connect.
+    func watchMicrophone() async {
+        while !Task.isCancelled {
+            microphoneIsAdjustable = await trackpad.microphoneIsAdjustable()
+            try? await Task.sleep(for: .seconds(2))
         }
     }
 

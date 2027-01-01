@@ -73,7 +73,7 @@ struct AxisTransform: Equatable {
 
 /// What sliding one finger along an edge does.
 enum EdgeAction: String, CaseIterable, Identifiable, Codable {
-    case off, brightness, volume, keyboardBrightness, tracks, seek, zoom, tabs, undo, custom
+    case off, brightness, volume, keyboardBrightness, microphone, tracks, seek, zoom, tabs, undo, custom
 
     var id: Self { self }
 }
@@ -153,13 +153,15 @@ struct EdgeActions: Equatable, Codable {
     var right = EdgeSetting(action: .volume)
     var top = EdgeSetting()
     var bottom = EdgeSetting()
+
+    func contains(_ action: EdgeAction) -> Bool { [left, right, top, bottom].contains { $0.action == action } }
 }
 
 /// Edge sliders on one kind of trackpad: one finger along an edge runs that edge's action.
 struct EdgeSliderSettings: Equatable, Codable {
     var on = false
     var actions = EdgeActions()
-    /// Smaller steps for volume and brightness, like holding Shift+Option on the keyboard.
+    /// Smaller steps for volume, brightness and microphone level, like holding Shift+Option on the keyboard.
     var fine = false
     /// A haptic tick on each step, on trackpads that have Force Touch.
     var haptics = true
