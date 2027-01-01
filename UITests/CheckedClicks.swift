@@ -34,4 +34,13 @@ extension XCTestCase {
     func click(_ target: XCUIElement, until done: () -> Bool, file: StaticString = #filePath, line: UInt = #line) {
         attempt("click \(target)", until: done, file: file, line: line) { target.click() }
     }
+
+    /// Opens a menu or pop-up button and clicks one of its items.
+    func pick(_ title: String, in menu: XCUIElement, until done: () -> Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let item = menu.menuItems[title] // not the app's: the Window menu has a Zoom of its own
+        attempt("pick \(title) in \(menu)", until: done, file: file, line: line) {
+            if !item.exists { menu.click() }
+            if eventually(within: 1, { item.exists }) { item.click() } // a cancelled click didn't open the menu
+        }
+    }
 }

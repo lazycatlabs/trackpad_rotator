@@ -74,13 +74,14 @@ final class SettingsWindowTests: XCTestCase {
         XCTAssertEqual(shown, edges, file: file, line: line)
     }
 
-    private func choose(_ action: String, for edge: String) {
-        let picker = element("edgeSliders.\(edge)")
-        let item = picker.menuItems[action] // the Window menu has a Zoom of its own
-        attempt("choose \(action) for \(edge)", until: { picker.value as? String == action }) {
-            if !item.exists { picker.click() }
-            item.click()
+    /// Picks an edge's action, or the haptic strength.
+    private func choose(_ title: String, for setting: String) {
+        let picker = element("edgeSliders.\(setting)"), scroll = app.scrollViews.containing(.any, identifier: picker.identifier).firstMatch
+        // XCUITest doesn't always scroll to a row just below the fold, and clicks the window's edge instead.
+        if !scroll.frame.contains(picker.frame) {
+            scroll.scroll(byDeltaX: 0, deltaY: scroll.frame.midY - picker.frame.midY)
         }
+        pick(title, in: picker, until: { picker.value as? String == title })
     }
 
     /// Records ⇧⌘K.
@@ -92,25 +93,36 @@ final class SettingsWindowTests: XCTestCase {
     }
 
     /// Clicks an edge's width up (positive) or down by 1 mm at a time.
+    ///
+    /// A stepper that missed a click's mouse-up keeps counting until the end of its range, and then ignores clicks.
+    /// Only showing it afresh stops that.
     private func stepWidth(of edge: String, by steps: Int) {
         let stepper = element("edgeSliders.\(edge).width"), value = element("edgeSliders.\(edge).width.value")
         let range = 4...20
         let width = { Int((value.value as? String)?.split(separator: " ").first ?? "") ?? 0 }
         let press = { (up: Bool) in (up ? stepper.incrementArrows : stepper.decrementArrows).firstMatch.click() }
+        let showAfresh = { self.show("Orientation"); self.show("Gestures") }
         var target = width()
+        let settle = {
+            for _ in 1...3 where !self.eventually(within: 1, { width() == target }) {
+                XCTAssertTrue(range.contains(width()), "\(width()) mm is outside the range")
+                XCTContext.runActivity(named: "Width of \(edge) is \(width()) mm instead of \(target)") { _ in }
+                showAfresh()
+                for _ in range where width() != target {
+                    let before = width()
+                    press(before < target)
+                    if !self.eventually(within: 1, { width() != before }) { break }
+                }
+            }
+        }
         for _ in 0..<abs(steps) {
             target = min(max(target + steps.signum(), range.lowerBound), range.upperBound)
             press(steps > 0)
-            _ = eventually(within: 1) { width() == target }
+            settle()
         }
-        // A cancelled click leaves it short, or counting on after half a second; clicking again stops that.
-        for _ in 1...3 {
-            pause(0.8)
-            XCTAssertTrue(range.contains(width()), "\(width()) mm is outside the range")
-            if width() == target { return }
-            XCTContext.runActivity(named: "Width of \(edge) is \(width()) mm instead of \(target)") { _ in }
-            for _ in range where width() != target { press(width() < target) }
-        }
+        pause(0.8) // a stepper that is still counting has moved on by now, except at the end of its range
+        if target == range.lowerBound || target == range.upperBound { showAfresh() }
+        settle()
     }
 
     /// Checks the widths of the trackpad shown. `widths` is left, right, top and bottom.
@@ -338,10 +350,7 @@ final class SettingsWindowTests: XCTestCase {
         let options = { (edge: String) in self.element("edgeSliders.\(edge).options") }
         let pick = { (item: String, edge: String) in
             let menu = options(edge), before = menu.value as? String
-            self.attempt("pick \(item) for \(edge)", until: { menu.value as? String != before }) {
-                if !menu.menuItems[item].exists { menu.click() }
-                menu.menuItems[item].click()
-            }
+            self.pick(item, in: menu, until: { menu.value as? String != before })
         }
         XCTAssertFalse(options("left").isEnabled, "this trackpad is off")
         flip("edgeSliders.external")
