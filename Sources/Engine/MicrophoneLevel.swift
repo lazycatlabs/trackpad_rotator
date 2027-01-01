@@ -1,32 +1,49 @@
 import CoreAudio
+import Foundation
 
 /// The input level of the microphone the Mac is using. macOS has no key for it, so this goes through Core Audio,
 /// which doesn't need the Microphone permission for it. A call can block while a device wakes up: stay off the main thread.
 enum MicrophoneLevel {
     /// What the last step asked for, and what the microphone made of it: each has its own set of levels and takes the
     /// nearest. The next step goes on from what was asked, or fine steps could keep rounding back to the same level.
-    private static let last = Locked<(device: AudioObjectID, asked: [Float], got: [Float])?>(nil)
+    /// `microphone` is the device and the controls the levels belong to.
+    private static let last = Locked<(microphone: [UInt32], asked: [Float], got: [Float], at: Double)?>(nil)
+    /// How long a microphone can take to show the level it was asked for, in seconds. A level that changes later
+    /// than that was changed by something else.
+    private static let settleTime = 0.5
 
     /// Whether the microphone in use has a level to set. Virtual ones and an iPhone's, for example, don't.
     static var isAdjustable: Bool { device.map { !controls(of: $0).isEmpty } ?? false }
 
-    /// Moves the level one step. False if that did nothing: it's at the end already, or can't be set.
+    /// Moves the level one step. False if that changed nothing: it's at the end already, or can't be set.
     static func step(up: Bool, fine: Bool) -> Bool {
         guard let device else { return false }
         let controls = controls(of: device)
-        let now = levels(of: device, controls)
-        guard !controls.isEmpty, now.count == controls.count else { return false }
-        let from = last.get().flatMap { $0.device == device && $0.got == now ? $0.asked : nil } ?? now
+        return step(up: up, fine: fine, of: [device] + controls, at: ProcessInfo.processInfo.systemUptime, read: {
+            let levels = levels(of: device, controls)
+            return levels.count == controls.count ? levels : []
+        }, write: { asked in
+            zip(controls, asked).map { control, level in
+                var address = volume(control), level = level
+                return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float>.size), &level) == noErr
+            }.allSatisfy { $0 }
+        })
+    }
+
+    /// The same for a microphone that's reached through `read` and `write`, which says whether every channel took its level.
+    static func step(up: Bool, fine: Bool, of microphone: [UInt32], at time: Double,
+                     read: () -> [Float], write: ([Float]) -> Bool) -> Bool {
+        let now = read()
+        guard !now.isEmpty else { return false }
+        let last = last.get().flatMap { $0.microphone == microphone && ($0.got == now || time - $0.at < settleTime) ? $0 : nil }
+        let from = last?.asked ?? now
         let asked = stepped(from, up: up, fine: fine)
         guard asked != from else { return false }
-        var changed = false
-        for (control, level) in zip(controls, asked) {
-            var address = volume(control), level = level
-            let size = UInt32(MemoryLayout<Float>.size)
-            if AudioObjectSetPropertyData(device, &address, 0, nil, size, &level) == noErr { changed = true }
-        }
-        if changed { last.set((device, asked, levels(of: device, controls))) }
-        return changed
+        let done = write(asked), got = read()
+        // After a failed write the next step starts from the real levels.
+        self.last.set(done ? (microphone, asked, got, time) : nil)
+        // Compared with what the last step saw, so a change that shows up late still counts.
+        return got != last?.got ?? now
     }
 
     /// Each channel's level one step on: 1/16 of the range like the volume keys, or 1/64. The loudest channel moves
