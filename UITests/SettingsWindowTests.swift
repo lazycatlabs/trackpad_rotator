@@ -114,6 +114,7 @@ final class SettingsWindowTests: XCTestCase {
                     if !self.eventually(within: 1, { width() != before }) { break }
                 }
             }
+            XCTAssertTrue(self.eventually(within: 1, { width() == target }), "\(width()) mm instead of \(target)")
         }
         for _ in 0..<abs(steps) {
             target = min(max(target + steps.signum(), range.lowerBound), range.upperBound)
