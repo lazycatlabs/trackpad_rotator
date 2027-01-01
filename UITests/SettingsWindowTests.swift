@@ -359,12 +359,12 @@ final class SettingsWindowTests: XCTestCase {
         pick("Fast", "bottom")
         pick("Reverse direction", "bottom")
         pick("Slow", "left")
-        click(options("left"), until: { options("left").menuItems["Reverse direction"].exists })
+        click(options("left"), until: { options("left").menuItems["edgeSliders.left.options.reversed"].exists })
         snapshot("edge-options-menu")
         app.typeKey(.escape, modifierFlags: [])
         choose("Custom shortcuts", for: "top")
-        click(options("top"), until: { options("top").menuItems["Fast"].exists })
-        XCTAssertFalse(options("top").menuItems["Reverse direction"].exists, "each direction has its own shortcut")
+        click(options("top"), until: { options("top").menuItems["edgeSliders.top.options.speed"].exists })
+        XCTAssertFalse(options("top").menuItems["edgeSliders.top.options.reversed"].exists, "each direction has its own shortcut")
         app.typeKey(.escape, modifierFlags: [])
 
         for relaunched in [false, true] {

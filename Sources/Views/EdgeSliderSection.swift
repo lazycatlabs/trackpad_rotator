@@ -118,8 +118,10 @@ private struct EdgeOptionsMenu: View {
                 ForEach(EdgeSpeed.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.inline)
+            .accessibilityIdentifier("\(identifier).speed")
             if setting.action != .custom {
                 Toggle("Reverse direction", isOn: $setting.reversed)
+                    .accessibilityIdentifier("\(identifier).reversed")
             }
         } label: {
             Label {
