@@ -7,6 +7,9 @@ enum MicrophoneLevel {
     /// nearest. The next step goes on from what was asked, or fine steps could keep rounding back to the same level.
     private static let last = Locked<(device: AudioObjectID, asked: [Float], got: [Float])?>(nil)
 
+    /// Whether the microphone in use has a level to set. Virtual ones and an iPhone's, for example, don't.
+    static var isAdjustable: Bool { device.map { !controls(of: $0).isEmpty } ?? false }
+
     /// Moves the level one step. False if that did nothing: it's at the end already, or can't be set.
     static func step(up: Bool, fine: Bool) -> Bool {
         guard let device else { return false }

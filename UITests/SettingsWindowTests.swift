@@ -266,6 +266,22 @@ final class SettingsWindowTests: XCTestCase {
         snapshot("edge-microphone-level")
     }
 
+    func testMicrophoneWithoutALevelIsExplained() {
+        relaunch("-noMicrophoneLevel") // stands in for such a microphone
+        let caption = element("edgeSliders.noMicrophoneLevel")
+        flip("edgeSliders.external")
+        XCTAssertFalse(caption.exists, "no edge changes the microphone's level")
+        choose("Microphone level", for: "top")
+        XCTAssertTrue(caption.waitForExistence(timeout: 3))
+        snapshot("edge-microphone-without-level")
+        showEdgeSliders(of: "Built‑in trackpad")
+        XCTAssertTrue(caption.waitForNonExistence(timeout: 3), "the action is the other trackpad's")
+        showEdgeSliders(of: "Magic Trackpad")
+        XCTAssertTrue(caption.waitForExistence(timeout: 3))
+        choose("Off", for: "top")
+        XCTAssertTrue(caption.waitForNonExistence(timeout: 3))
+    }
+
     func testCustomShortcutIsRecorded() {
         openSettings()
         show("Gestures")

@@ -153,6 +153,8 @@ struct EdgeActions: Equatable, Codable {
     var right = EdgeSetting(action: .volume)
     var top = EdgeSetting()
     var bottom = EdgeSetting()
+
+    func contains(_ action: EdgeAction) -> Bool { [left, right, top, bottom].contains { $0.action == action } }
 }
 
 /// Edge sliders on one kind of trackpad: one finger along an edge runs that edge's action.

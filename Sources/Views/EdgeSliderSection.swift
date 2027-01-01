@@ -3,10 +3,12 @@ import SwiftUI
 /// Sliders on the trackpad's edges: on which trackpads, and what each edge does on the one picked.
 struct EdgeSliderSection: View {
     @Environment(SettingsViewModel.self) private var settings
+    @Environment(StatusViewModel.self) private var status
 
     var body: some View {
         @Bindable var settings = settings
         let shown = $settings.shownEdgeSliders
+        let setsMicrophone = shown.wrappedValue.actions.contains(.microphone)
         VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(spacing: Spacing.xxl) {
                 Toggle("Built‑in trackpad", isOn: $settings.config.builtInEdgeSliders.on)
@@ -28,6 +30,13 @@ struct EdgeSliderSection: View {
                     EdgeRow(title: "Right", identifier: "edgeSliders.right", setting: shown.actions.right)
                     EdgeRow(title: "Top", identifier: "edgeSliders.top", sideways: true, setting: shown.actions.top)
                     EdgeRow(title: "Bottom", identifier: "edgeSliders.bottom", sideways: true, setting: shown.actions.bottom)
+                    if setsMicrophone, !status.microphoneIsAdjustable {
+                        Text("The microphone in use has no level control, so Microphone level does nothing.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("edgeSliders.noMicrophoneLevel")
+                    }
                 }
                 HStack(spacing: Spacing.md) {
                     Toggle("Haptic feedback on each step", isOn: shown.haptics)
@@ -58,6 +67,7 @@ struct EdgeSliderSection: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: setsMicrophone) { if setsMicrophone { await status.watchMicrophone() } }
     }
 }
 
