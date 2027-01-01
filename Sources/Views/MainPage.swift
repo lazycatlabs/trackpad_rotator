@@ -11,11 +11,16 @@ struct MainPage: View {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 TouchPreviewSection(transform: settings.config.transform, target: settings.config.target,
                                     showsEdgeSliders: tab == .gestures)
-                Text(previewCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(width: Metrics.Main.previewCaptionWidth, alignment: .leading)
+                Group {
+                    Text(previewCaption)
+                    if tab == .gestures, !settings.shownCorners.areAllOff {
+                        Text("The orange squares are where a double tap in a corner counts, to scale.")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: Metrics.Main.previewCaptionWidth, alignment: .leading)
             }
             settingsColumn
         }

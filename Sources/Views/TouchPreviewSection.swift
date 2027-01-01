@@ -6,8 +6,8 @@ struct TouchPreviewSection: View {
     @Environment(SettingsViewModel.self) private var settings
     var transform: AxisTransform
     var target: DeviceTarget
-    /// Shows the trackpad picked in the edge slider settings, with the areas where its slides start.
-    /// A click on an edge opens that edge's settings.
+    /// Shows the trackpad picked in the edge slider settings, with the areas where its slides start and where
+    /// double taps count. A click on an edge opens that edge's settings.
     var showsEdgeSliders = false
 
     var body: some View {
@@ -20,7 +20,7 @@ struct TouchPreviewSection: View {
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
                 PadCanvas(title: "Mapped (your view)", device: device, transform: transform,
                           edges: showsEdgeSliders && settings.shownEdgeSliders.on ? settings.shownEdgeSliders[app: settings.shownEdgeApp] : nil,
-                          edgesAreClickable: showsEdgeSliders)
+                          corners: showsEdgeSliders ? settings.shownCorners : nil, edgesAreClickable: showsEdgeSliders)
             }
         }
     }
@@ -33,11 +33,11 @@ struct TouchPreviewSection: View {
             ?? all.first
     }
 
-    /// The trackpad picked in the edge slider settings. While it's off and not connected, the preview has nothing
-    /// to show for it, so it keeps following the fingers on any other.
+    /// The trackpad picked in the edge slider settings. While it isn't connected and has no edge or corner to show,
+    /// the preview keeps following the fingers on any other.
     private func edgeSliderDevice() -> DeviceSnapshot? {
         status.liveDevices().first { $0.isTrackpad && $0.info.builtIn == settings.showsBuiltInEdgeSliders }
-            ?? (settings.shownEdgeSliders.on ? nil : pickDevice())
+            ?? (settings.shownEdgeSliders.on || !settings.shownCorners.areAllOff ? nil : pickDevice())
     }
 }
 
@@ -48,6 +48,7 @@ private struct PadCanvas: View {
     var device: DeviceSnapshot?
     var transform: AxisTransform
     var edges: EdgeActions?
+    var corners: CornerActions?
     var edgesAreClickable = false
 
     private static let palette: [Color] = [.blue, .pink, .green, .orange, .purple, .teal, .yellow, .red, .indigo, .mint]
@@ -62,6 +63,7 @@ private struct PadCanvas: View {
             .frame(width: Pad.canvas, height: Pad.canvas)
             .background {
                 if let edges { EdgeAreas(edges: edges, size: faceSize, scale: scale, finger: finger) }
+                if let corners { CornerAreas(corners: corners, size: faceSize, scale: scale, finger: finger) }
             }
             .overlay {
                 if edgesAreClickable { EdgeTargets(size: faceSize, scale: scale) }
@@ -191,6 +193,41 @@ private struct EdgeAreas: View {
                 .accessibilityLabel(Text("\(Text(label)), \(setting.width.formatted()) mm"))
                 .accessibilityIdentifier(identifier)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge)
+        }
+    }
+}
+
+/// Where a double tap counts in each corner that has an action, to scale and in another colour than the edges.
+/// An area lights up while the finger is in it.
+private struct CornerAreas: View {
+    var corners: CornerActions
+    var size: CGSize
+    var scale: Double
+    var finger: (x: Double, y: Double)?
+
+    var body: some View {
+        ZStack {
+            area("Top left corner area", .topLeft, .topLeading)
+            area("Top right corner area", .topRight, .topTrailing)
+            area("Bottom left corner area", .bottomLeft, .bottomLeading)
+            area("Bottom right corner area", .bottomRight, .bottomTrailing)
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(.rect(cornerRadius: Radius.lg))
+    }
+
+    @ViewBuilder private func area(_ label: LocalizedStringKey, _ corner: Corner, _ alignment: Alignment) -> some View {
+        if corners[corner].action != .off {
+            let side = CornerTapTracker.size * scale
+            let touched = finger.flatMap {
+                CornerTapTracker.corner(at: $0, halfWidth: size.width / scale / 2, halfHeight: size.height / scale / 2)
+            }
+            Color.orange.opacity(touched == corner ? Opacity.strong : Opacity.border)
+                .frame(width: side, height: side)
+                .accessibilityElement()
+                .accessibilityLabel(Text("\(Text(label)), \(CornerTapTracker.size.formatted()) mm"))
+                .accessibilityIdentifier("preview.\(corner.rawValue)")
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
         }
     }
 }

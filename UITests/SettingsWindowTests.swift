@@ -585,6 +585,31 @@ final class SettingsWindowTests: XCTestCase {
         }
     }
 
+    func testPreviewShowsTheCornerAreas() {
+        openSettings()
+        show("Gestures")
+        expectCorners(["Off", "Off", "Off", "Off"], of: "Magic Trackpad")
+        let bottomLeft = element("preview.bottomLeft"), topRight = element("preview.topRight")
+        XCTAssertFalse(bottomLeft.exists, "this corner is off")
+        choose("Mute", for: "bottomLeft", in: "cornerTaps")
+        XCTAssertTrue(bottomLeft.waitForExistence(timeout: 3))
+        XCTAssertFalse(topRight.exists, "this corner is off")
+        XCTAssertEqual(bottomLeft.label, "Bottom left corner area, 15 mm")
+        XCTAssertEqual(bottomLeft.frame.width, bottomLeft.frame.height, accuracy: 1)
+        choose("Play / pause", for: "topRight", in: "cornerTaps")
+        XCTAssertTrue(topRight.waitForExistence(timeout: 3))
+        XCTAssertLessThan(bottomLeft.frame.maxX, topRight.frame.minX)
+        XCTAssertGreaterThan(bottomLeft.frame.minY, topRight.frame.maxY)
+        snapshot("corner-area-preview")
+
+        expectCorners(["Off", "Off", "Off", "Off"], of: "Built‑in trackpad")
+        XCTAssertTrue(bottomLeft.waitForNonExistence(timeout: 3), "the corner is the other trackpad's")
+        expectCorners(["Off", "Play / pause", "Mute", "Off"], of: "Magic Trackpad")
+        XCTAssertTrue(bottomLeft.waitForExistence(timeout: 3))
+        show("Orientation")
+        XCTAssertTrue(bottomLeft.waitForNonExistence(timeout: 3), "only next to the corner settings")
+    }
+
     func testCornerOpensTheAppChosen() {
         openSettings()
         show("Gestures")

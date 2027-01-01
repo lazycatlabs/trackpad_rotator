@@ -242,6 +242,8 @@ struct CornerActions: Equatable, Codable {
         case .bottomRight: bottomRight
         }
     }
+
+    var areAllOff: Bool { Corner.allCases.allSatisfy { self[$0].action == .off } }
 }
 
 extension CornerActions {
