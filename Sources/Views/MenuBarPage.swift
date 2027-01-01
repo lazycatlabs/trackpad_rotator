@@ -8,8 +8,21 @@ struct MenuBarPage: View {
     @State private var showPermissions = false
 
     var body: some View {
+        ViewThatFits(in: .vertical) {
+            panel
+            ScrollView { panel }
+        }
+        .frame(maxHeight: roomBelowMenuBar)
+    }
+
+    /// On the smallest screen, since the panel can open on any of them. A longer panel scrolls.
+    private var roomBelowMenuBar: CGFloat {
+        (NSScreen.screens.map { $0.visibleFrame.maxY - $0.frame.minY }.min() ?? .infinity) - Spacing.md
+    }
+
+    private var panel: some View {
         @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: Spacing.xl) {
+        return VStack(alignment: .leading, spacing: Spacing.xl) {
             HStack {
                 Text("Trackpad Rotator").font(.headline)
                 Spacer()
