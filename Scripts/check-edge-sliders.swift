@@ -1,6 +1,6 @@
 // Checks the edge slider's logic without a trackpad. Run with Scripts/check-edge-sliders.sh.
 
-import Foundation
+import AppKit
 
 @main
 enum EdgeSliderCheck {
@@ -143,6 +143,31 @@ enum EdgeSliderCheck {
             precondition(decode(older) == expected, "without \(missing)")
         }
 
+        // An app with a profile gets its own edges; any other app, or none, the normal ones. Each can be changed alone.
+        let finder = "com.apple.finder"
+        var apps = mine
+        apps.profiles = [.init(id: finder, name: "Finder", actions: all), .init(id: "other", name: "Other")]
+        precondition(apps[app: finder] == all && apps[app: "other"] == EdgeActions())
+        precondition(apps[app: "unknown"] == saved && apps[app: nil] == saved && mine[app: finder] == saved)
+        precondition(decode(try! JSONEncoder().encode(apps)) == apps)
+        apps[app: finder].bottom.action = .zoom
+        apps[app: "unknown"].top.action = .tabs
+        precondition(apps[app: finder].bottom.action == .zoom && apps[app: finder].top == all.top)
+        precondition(apps.actions.top.action == .tabs && apps.actions.bottom == saved.bottom && apps[app: "other"] == EdgeActions())
+        // Settings saved before there were profiles keep everything else.
+        let withoutProfiles = try! JSONSerialization.data(withJSONObject: fields.filter { $0.key != "profiles" })
+        precondition(decode(withoutProfiles) == mine && mine.profiles.isEmpty)
+
+        // The engine follows the app in front. An app without a bundle id, like this one, gets the normal edges.
+        let monitor = TouchMonitor.shared
+        monitor.followFrontApp()
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: finder) + [NSRunningApplication.current] {
+            NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didActivateApplicationNotification, object: nil,
+                                                       userInfo: [NSWorkspace.applicationUserInfoKey: app])
+            precondition(monitor.frontApp.get() == app.bundleIdentifier)
+        }
+        precondition(monitor.frontApp.get() == nil)
+
         var c = EngineConfig()
         c.edgeSlidersOnly = true
         precondition(c.remaps, "sliders only is ignored while no trackpad has sliders")
@@ -153,6 +178,7 @@ enum EdgeSliderCheck {
         precondition(!c.remaps)
 
         checkSwitchingAppsEnds()
+        checkFrontAppChangesDuringASlide()
         print("Edge sliders OK")
     }
 
@@ -262,6 +288,33 @@ enum EdgeSliderCheck {
         let (stalled, stalledLog) = startOnTwo()
         precondition(!stalled.endStalledSlides(now: now() + 2))
         precondition(stalledLog.get() == both + ["end"], "both stalled: \(stalledLog.get())")
+    }
+
+    /// A slide keeps the edges it started with when another app comes to the front halfway; the next one gets that app's.
+    static func checkFrontAppChangesDuringASlide() {
+        var c = EngineConfig()
+        c.externalEdgeSliders = EdgeSliderSettings(on: true, actions: EdgeActions(left: .init(action: .apps)))
+        c.externalEdgeSliders.profiles = [.init(id: "editor", name: "Editor", actions: EdgeActions(left: .init(action: .zoom)))]
+        SettingsRepository.engine.set(c)
+        let pad = DeviceSnapshot(info: MTBDeviceInfo(index: 0, builtIn: false, familyID: 0, width: Int32(width * 100),
+                                                     height: Int32(height * 100), senderID: 0))
+        let log = Locked<[String]>([])
+        let monitor = TouchMonitor(devices: [0: pad]) { event in
+            if case let .step(setting, steps, _, _) = event { log.mutate { $0.append("\(setting.action) \(steps)") } } else { log.mutate { $0.append("end") } }
+        }
+        func slide(switchingTo app: String?) {
+            for mm in 0...35 {
+                if mm == 18 { monitor.frontApp.set(app) }
+                let finger = MTBTouch(identifier: 1, state: 4, x: 0.01, y: Float(0.1 + Double(mm) / height), size: 1, angle: 0)
+                monitor.handle(index: 0, touches: [finger], count: 1)
+            }
+            monitor.handle(index: 0, touches: nil, count: 0)
+        }
+        slide(switchingTo: "editor")
+        precondition(log.get() == ["apps 1", "apps 1", "apps 1", "end"], "\(log.get())")
+        log.set([])
+        slide(switchingTo: nil)
+        precondition(log.get() == ["zoom 1", "zoom 1", "zoom 1"], "\(log.get())")
     }
 
     /// Microphones that don't just take the level they're given.

@@ -28,7 +28,7 @@ Sources/
   DesignSystem/      Spacing, Radius, Opacity, Metrics.<Area>
   Engine/            Event tap, multitouch (MTBridge.c/.h), HID, dock and edge swipes
   Models/            EngineConfig, AxisTransform, Rotation, DeviceTarget
-  Repositories/      Settings (UserDefaults), permissions, trackpad, update installer
+  Repositories/      Settings (UserDefaults), permissions, trackpad, apps, update installer
   ViewModels/        StatusViewModel, SettingsViewModel, UpdateChecker
   Views/             Pages, sections, items (see §4)
 UITests/             XCUITest E2E tests (outside Sources so build.sh skips them)
