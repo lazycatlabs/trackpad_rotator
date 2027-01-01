@@ -104,6 +104,7 @@ enum EdgeSliderCheck {
         precondition(MicrophoneLevel.stepped([1, 0.5], up: true, fine: false) == [1, 0.5], "the loudest is at the end")
         precondition(MicrophoneLevel.stepped([0.05, 0.02], up: false, fine: false) == [0, 0])
         precondition(MicrophoneLevel.stepped([0, 0], up: true, fine: false) == [0.0625, 0.0625])
+        checkMicrophones()
 
         // An edge's speed changes how many steps the same slide takes, and reversing it only their direction.
         for action in EdgeAction.allCases where action != .off {
@@ -150,5 +151,26 @@ enum EdgeSliderCheck {
         c.builtInEdgeSliders.on = true
         precondition(!c.remaps)
         print("Edge sliders OK")
+    }
+
+    /// Microphones that don't just take the level they're given.
+    static func checkMicrophones() {
+        var level: [Float] = [0.5]
+        // One with 16 levels: four fine steps make one of them, and only the step that changes it gets a tick.
+        let ticks = (0..<8).filter { _ in
+            MicrophoneLevel.step(up: true, fine: true, device: 2, read: { level }, write: {
+                level = $0.map { ($0 * 16).rounded(.down) / 16 }
+                return true
+            })
+        }
+        precondition(level == [0.625] && ticks == [3, 7], "\(level) \(ticks)")
+
+        // One channel fails once: the next step tries again from the levels there are.
+        level = [0.9375, 0.46875]
+        precondition(MicrophoneLevel.step(up: true, fine: false, device: 3, read: { level }, write: { level[1] = $0[1]; return false }))
+        precondition(MicrophoneLevel.step(up: true, fine: false, device: 3, read: { level }, write: { level = $0; return true }))
+        precondition(level[0] == 1, "\(level)")
+        // One that fails altogether gives no tick.
+        precondition(!MicrophoneLevel.step(up: false, fine: false, device: 4, read: { [0.5] }, write: { _ in false }))
     }
 }

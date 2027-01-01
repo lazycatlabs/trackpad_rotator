@@ -10,23 +10,33 @@ enum MicrophoneLevel {
     /// Whether the microphone in use has a level to set. Virtual ones and an iPhone's, for example, don't.
     static var isAdjustable: Bool { device.map { !controls(of: $0).isEmpty } ?? false }
 
-    /// Moves the level one step. False if that did nothing: it's at the end already, or can't be set.
+    /// Moves the level one step. False if that changed nothing: it's at the end already, or can't be set.
     static func step(up: Bool, fine: Bool) -> Bool {
         guard let device else { return false }
         let controls = controls(of: device)
-        let now = levels(of: device, controls)
-        guard !controls.isEmpty, now.count == controls.count else { return false }
+        return step(up: up, fine: fine, device: device, read: {
+            let levels = levels(of: device, controls)
+            return levels.count == controls.count ? levels : []
+        }, write: { asked in
+            zip(controls, asked).map { control, level in
+                var address = volume(control), level = level
+                return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float>.size), &level) == noErr
+            }.allSatisfy { $0 }
+        })
+    }
+
+    /// The same for a microphone that's reached through `read` and `write`, which says whether every channel took its level.
+    static func step(up: Bool, fine: Bool, device: AudioObjectID,
+                     read: () -> [Float], write: ([Float]) -> Bool) -> Bool {
+        let now = read()
+        guard !now.isEmpty else { return false }
         let from = last.get().flatMap { $0.device == device && $0.got == now ? $0.asked : nil } ?? now
         let asked = stepped(from, up: up, fine: fine)
         guard asked != from else { return false }
-        var changed = false
-        for (control, level) in zip(controls, asked) {
-            var address = volume(control), level = level
-            let size = UInt32(MemoryLayout<Float>.size)
-            if AudioObjectSetPropertyData(device, &address, 0, nil, size, &level) == noErr { changed = true }
-        }
-        if changed { last.set((device, asked, levels(of: device, controls))) }
-        return changed
+        let done = write(asked), got = read()
+        // After a failed write the next step starts from the real levels.
+        last.set(done ? (device, asked, got) : nil)
+        return got != now
     }
 
     /// Each channel's level one step on: 1/16 of the range like the volume keys, or 1/64. The loudest channel moves
