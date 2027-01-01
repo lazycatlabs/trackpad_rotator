@@ -13,6 +13,17 @@ enum EdgeKeys {
     /// Microphone levels are set here for the same reason, one step after the other.
     private static let levels = DispatchQueue(label: "com.lazycatlabs.trackpadrotator.levels", qos: .userInteractive)
 
+    /// ⌘ is down for the app switcher, from a slide's first step until `letGoOfCommand`.
+    private static var holdsCommand = false
+
+    static func perform(_ event: EdgeSlideEvent) {
+        switch event {
+        case let .step(setting, steps, sliders, device):
+            perform(setting, steps: steps, fine: sliders.fine, haptic: sliders.haptics ? (device, sliders.hapticStrength) : nil)
+        case .endSwitchingApps: letGoOfCommand()
+        }
+    }
+
     /// `haptic` is the trackpad to tick on each step and how hard, or nil for no ticks.
     static func perform(_ setting: EdgeSetting, steps: Int, fine: Bool, haptic: (device: Int32, strength: HapticStrength)?) {
         let more = steps > 0
@@ -33,6 +44,7 @@ enum EdgeKeys {
                 press(more ? keyCode(for: "+") ?? keyCode(for: "=") ?? kVK_ANSI_Equal
                            : keyCode(for: "-") ?? kVK_ANSI_Minus, .maskCommand)
             case .tabs: press(kVK_Tab, more ? .maskControl : [.maskControl, .maskShift])
+            case .apps: stepThroughApps(more)
             case .undo: press(keyCode(for: "z") ?? kVK_ANSI_Z, more ? [.maskCommand, .maskShift] : .maskCommand)
             case .custom:
                 guard let key = more ? setting.more : setting.less else { return }
@@ -54,12 +66,36 @@ enum EdgeKeys {
         }
     }
 
-    private static func press(_ key: Int, _ flags: CGEventFlags) {
-        func post(_ key: Int, down: Bool, _ flags: CGEventFlags) {
-            let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: down)
-            event?.flags = flags
-            event?.post(tap: .cghidEventTap)
+    /// Opens macOS's app switcher, or moves through it: it stays open for as long as ⌘ is down.
+    /// These keys skip the HID level, so that its state still tells whether someone is really holding ⌘.
+    private static func stepThroughApps(_ forward: Bool) {
+        if !holdsCommand { post(kVK_Command, down: true, .maskCommand, at: .cgSessionEventTap) }
+        holdsCommand = true
+        for down in [true, false] {
+            post(kVK_Tab, down: down, forward ? .maskCommand : [.maskCommand, .maskShift], at: .cgSessionEventTap)
         }
+    }
+
+    /// Opens the app picked in the switcher. Does nothing unless a slide is holding ⌘.
+    static func letGoOfCommand() {
+        guard holdsCommand else { return }
+        // Someone is holding ⌘ too, and the switcher closes when they let go. Look again until then: a ⌘ shortcut
+        // from another slide can look like a held ⌘ until the next real event.
+        if CGEventSource.flagsState(.hidSystemState).contains(.maskCommand) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { letGoOfCommand() } }
+            return
+        }
+        holdsCommand = false
+        post(kVK_Command, down: false, [], at: .cgSessionEventTap)
+    }
+
+    private static func post(_ key: Int, down: Bool, _ flags: CGEventFlags, at tap: CGEventTapLocation = .cghidEventTap) {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: down)
+        event?.flags = flags
+        event?.post(tap: tap)
+    }
+
+    private static func press(_ key: Int, _ flags: CGEventFlags) {
         // Tab switchers wait for Control to be let go, so press and release it for real.
         let control = flags.contains(.maskControl)
         if control { post(kVK_Control, down: true, .maskControl) }
