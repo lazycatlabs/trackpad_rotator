@@ -103,11 +103,11 @@ final class TouchMonitor: Sendable {
     /// Returns whether a slide is still switching apps.
     func endStalledSlides(now: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()) -> Bool {
         devices.mutate { map in
-            for (index, d) in map where d.edgeSlider.isSwitchingApps && now - d.lastTouch > stallGrace {
-                map[index]?.edgeSlider = EdgeSliderTracker()
-                onSlide(.endSwitchingApps)
-            }
-            return map.values.contains(where: \.edgeSlider.isSwitchingApps)
+            let stalled = map.filter { $1.edgeSlider.isSwitchingApps && now - $1.lastTouch > stallGrace }.keys
+            for index in stalled { map[index]?.edgeSlider = EdgeSliderTracker() }
+            let isSwitching = map.values.contains(where: \.edgeSlider.isSwitchingApps)
+            if !stalled.isEmpty, !isSwitching { onSlide(.endSwitchingApps) }
+            return isSwitching
         }
     }
 
@@ -179,9 +179,10 @@ final class TouchMonitor: Sendable {
             } else {
                 d.edgeSlider = EdgeSliderTracker()
             }
-            if wasSwitching, !d.edgeSlider.isSwitchingApps { onSlide(.endSwitchingApps) }
             if !wasSwitching, d.edgeSlider.isSwitchingApps { watchForStall() }
             map[index] = d
+            // ⌘ is shared: a slide on another trackpad can still be switching.
+            if wasSwitching, !map.values.contains(where: \.edgeSlider.isSwitchingApps) { onSlide(.endSwitchingApps) }
             return (fired, landed)
         }
         if landed, cfg.remaps, cfg.applyToPointer, !cfg.transform.isIdentity {
