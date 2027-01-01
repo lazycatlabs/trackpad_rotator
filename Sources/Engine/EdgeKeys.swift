@@ -13,12 +13,16 @@ enum EdgeKeys {
 
     /// ⌘ is down for the app switcher, from a slide's first step until `letGoOfCommand`.
     private static var holdsCommand = false
+    /// A slide is switching apps now. After one ends, ⌘ can stay down for a while (see `letGoOfCommand`).
+    private static var isSwitchingApps = false
 
     static func perform(_ event: EdgeSlideEvent) {
         switch event {
         case let .step(setting, steps, sliders, device):
             perform(setting, steps: steps, fine: sliders.fine, haptic: sliders.haptics ? (device, sliders.hapticStrength) : nil)
-        case .endSwitchingApps: letGoOfCommand()
+        case .endSwitchingApps:
+            isSwitchingApps = false
+            letGoOfCommand()
         }
     }
 
@@ -63,6 +67,7 @@ enum EdgeKeys {
     private static func stepThroughApps(_ forward: Bool) {
         if !holdsCommand { post(kVK_Command, down: true, .maskCommand, at: .cgSessionEventTap) }
         holdsCommand = true
+        isSwitchingApps = true
         for down in [true, false] {
             post(kVK_Tab, down: down, forward ? .maskCommand : [.maskCommand, .maskShift], at: .cgSessionEventTap)
         }
@@ -74,7 +79,9 @@ enum EdgeKeys {
         // Someone is holding ⌘ too, and the switcher closes when they let go. Look again until then: a ⌘ shortcut
         // from another slide can look like a held ⌘ until the next real event.
         if CGEventSource.flagsState(.hidSystemState).contains(.maskCommand) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { MainActor.assumeIsolated { letGoOfCommand() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                MainActor.assumeIsolated { if !isSwitchingApps { letGoOfCommand() } } // a new slide lets go itself
+            }
             return
         }
         holdsCommand = false
