@@ -33,8 +33,8 @@ enum EdgeKeys {
         }
     }
 
-    /// `haptic` is the trackpad to tick on each step and how hard, or nil for no ticks.
-    static func perform(_ setting: EdgeSetting, steps: Int, fine: Bool, haptic: (device: Int32, strength: HapticStrength)?) {
+    /// `haptic` is the `deviceID` of the trackpad to tick on each step and how hard, or nil for no ticks.
+    static func perform(_ setting: EdgeSetting, steps: Int, fine: Bool, haptic: (device: UInt64, strength: HapticStrength)?) {
         let more = steps > 0
         for _ in 0..<abs(steps) {
             switch setting.action {
@@ -64,7 +64,7 @@ enum EdgeKeys {
     }
 
     /// Runs the action of a corner that was double tapped. `haptic` is as above.
-    static func perform(_ setting: CornerSetting, haptic: (device: Int32, strength: HapticStrength)?) {
+    static func perform(_ setting: CornerSetting, haptic: (device: UInt64, strength: HapticStrength)?) {
         switch setting.action {
         case .off: return
         case .mute: pressMedia(mute, fine: false)
@@ -87,10 +87,12 @@ enum EdgeKeys {
 
     /// A tick on Force Touch trackpads, so each step can be felt. It goes straight to the trackpad: macOS
     /// drops most ticks sent through NSHapticFeedbackManager in quick succession.
-    private nonisolated static func tick(_ haptic: (device: Int32, strength: HapticStrength)?) {
+    private nonisolated static func tick(_ haptic: (device: UInt64, strength: HapticStrength)?) {
         guard let haptic else { return }
         ticks.async {
             if MTBTick(haptic.device, haptic.strength.pattern) { return }
+            // macOS picks the trackpad for this one: not another one when the slide's own has gone.
+            guard TouchMonitor.shared.snapshot().contains(where: { $0.info.deviceID == haptic.device }) else { return }
             DispatchQueue.main.async {
                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
             }

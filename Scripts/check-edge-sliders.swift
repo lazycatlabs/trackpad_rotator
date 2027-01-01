@@ -295,7 +295,7 @@ enum EdgeSliderCheck {
         }
         func pad(_ index: Int32) -> [Int32: DeviceSnapshot] {
             [index: DeviceSnapshot(info: MTBDeviceInfo(index: index, builtIn: false, familyID: 0, width: Int32(width * 100),
-                                                       height: Int32(height * 100), senderID: 0))]
+                                                       height: Int32(height * 100), senderID: 0, deviceID: UInt64(index) + 70))]
         }
         /// A monitor with one Magic Trackpad, and what it reported: a number of steps, or "end".
         func start(_ config: EngineConfig) -> (TouchMonitor, Locked<[String]>) {
@@ -345,7 +345,7 @@ enum EdgeSliderCheck {
                 slide($0, 36...36)
             }),
         ]
-        let steps = ["apps 1 on 0", "apps 1 on 0", "apps 1 on 0"] // 3 mm to know it's a slide, then one per 10 mm
+        let steps = ["apps 1 on 70", "apps 1 on 70", "apps 1 on 70"] // 3 mm to know it's a slide, then one per 10 mm
         for (name, end) in endings {
             let (monitor, log) = start(config())
             slide(monitor, 0...35)
@@ -361,7 +361,7 @@ enum EdgeSliderCheck {
             SettingsRepository.engine.set(config(.init(action: .apps, reversed: true)))
             slide(monitor, 0...15)
             frame(monitor)
-            precondition(log.get() == steps + ["end", "apps -1 on 0", "end"], "next slide, \(name): \(log.get())")
+            precondition(log.get() == steps + ["end", "apps -1 on 70", "end"], "next slide, \(name): \(log.get())")
 
             // A slide that hasn't moved to another app yet, or does something else, holds nothing to let go of.
             for (setting, mm) in [(EdgeSetting(action: .apps), 9), (EdgeSetting(action: .tabs), 35)] {
@@ -382,7 +382,7 @@ enum EdgeSliderCheck {
             slide(monitor, 0...15, on: 1)
             return (monitor, log)
         }
-        let both = ["apps 1 on 0", "apps 1 on 1"]
+        let both = ["apps 1 on 70", "apps 1 on 71"]
         let (lifted, liftedLog) = startOnTwo()
         frame(lifted)
         precondition(liftedLog.get() == both, "one finger lifted: \(liftedLog.get())")
@@ -400,7 +400,7 @@ enum EdgeSliderCheck {
         c.externalEdgeSliders.profiles = [.init(id: "editor", name: "Editor", actions: EdgeActions(left: .init(action: .zoom)))]
         SettingsRepository.engine.set(c)
         let pad = DeviceSnapshot(info: MTBDeviceInfo(index: 0, builtIn: false, familyID: 0, width: Int32(width * 100),
-                                                     height: Int32(height * 100), senderID: 0))
+                                                     height: Int32(height * 100), senderID: 0, deviceID: 70))
         let log = Locked<[String]>([])
         let monitor = TouchMonitor(devices: [0: pad]) { event in
             if case let .step(setting, steps, _, _) = event { log.mutate { $0.append("\(setting.action) \(steps)") } } else { log.mutate { $0.append("end") } }

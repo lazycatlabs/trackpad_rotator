@@ -153,7 +153,7 @@ final class TouchMonitor: Sendable {
         let cfg = SettingsRepository.engine.get()
         let app = frontApp.get()
         let edgeSwipeOn = cfg.remaps && cfg.notificationCenterSwipe && !cfg.transform.isIdentity
-        typealias CornerTap = (CornerSetting, EdgeSliderSettings)
+        typealias CornerTap = (CornerSetting, EdgeSliderSettings, device: UInt64)
         let (openNotificationCenter, cornerTap, landed) = devices.mutate { map -> (Bool, CornerTap?, Bool) in
             guard var d = map[index] else { return (false, nil, false) }
             d.touches = points
@@ -193,7 +193,7 @@ final class TouchMonitor: Sendable {
             if cfg.enabled, d.isTrackpad, sliders.on {
                 if let (setting, steps) = d.edgeSlider.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
                                                               transform: transform, actions: sliders[app: d.edgeApp], fine: sliders.fine) {
-                    onSlide(.step(setting, steps, sliders, device: index))
+                    onSlide(.step(setting, steps, sliders, device: d.info.deviceID))
                 }
             } else {
                 d.edgeSlider = EdgeSliderTracker()
@@ -204,7 +204,7 @@ final class TouchMonitor: Sendable {
             if cfg.enabled, d.isTrackpad {
                 if let corner = d.cornerTap.update(touching: touching, widthMM: d.widthMM, heightMM: d.heightMM,
                                                    transform: transform, time: time) {
-                    cornerTap = ((d.info.builtIn ? cfg.builtInCorners : cfg.externalCorners)[corner], sliders)
+                    cornerTap = ((d.info.builtIn ? cfg.builtInCorners : cfg.externalCorners)[corner], sliders, d.info.deviceID)
                 }
             } else {
                 d.cornerTap = CornerTapTracker()
@@ -220,10 +220,10 @@ final class TouchMonitor: Sendable {
         if openNotificationCenter {
             DispatchQueue.main.async { NotificationCenterUI.open() }
         }
-        if let (setting, sliders) = cornerTap {
+        if let (setting, sliders, device) = cornerTap {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    EdgeKeys.perform(setting, haptic: sliders.haptics ? (index, sliders.hapticStrength) : nil)
+                    EdgeKeys.perform(setting, haptic: sliders.haptics ? (device, sliders.hapticStrength) : nil)
                 }
             }
         }

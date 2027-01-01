@@ -54,21 +54,39 @@ int main(void) {
 
     // Opened once, however many ticks follow, and again once the trackpads were listed again.
     connect(7, 0);
-    CHECK(MTBTick(0, 1) && MTBTick(0, 1) && gTicked == 7 && gOpened == 1 && gClosed == 0);
+    CHECK(MTBTick(7, 1) && MTBTick(7, 1) && gTicked == 7 && gOpened == 1 && gClosed == 0);
     connect(7, 0);
-    CHECK(MTBTick(0, 1) && gOpened == 2 && gClosed == 1);
+    CHECK(MTBTick(7, 1) && gOpened == 2 && gClosed == 1);
 
     // Listing them again doesn't wait for a tick that's still opening one: that would hold up the pointer.
     connect(7, 0);
     gOpening = dispatch_semaphore_create(0);
     gMayOpen = dispatch_semaphore_create(0);
     dispatch_group_t tick = dispatch_group_create();
-    dispatch_group_async(tick, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{ MTBTick(0, 1); });
+    dispatch_group_async(tick, dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{ MTBTick(7, 1); });
     dispatch_semaphore_wait(gOpening, DISPATCH_TIME_FOREVER);
     connect(7, 0); // hangs if it waits
     dispatch_semaphore_signal(gMayOpen);
     dispatch_group_wait(tick, DISPATCH_TIME_FOREVER);
     gOpening = NULL;
+
+    // A tick stays with its trackpad when another one takes its place in the list, and is dropped when it's gone.
+    connect(7, 8);
+    CHECK(MTBTick(7, 1) && gTicked == 7 && MTBTick(8, 1) && gTicked == 8);
+    connect(8, 7);
+    MTBDeviceInfo info;
+    CHECK(MTBGetDeviceInfo(0, &info) && info.deviceID == 8 && MTBGetDeviceInfo(1, &info) && info.deviceID == 7);
+    CHECK(MTBTick(7, 1) && gTicked == 7 && MTBTick(8, 1) && gTicked == 8);
+    connect(8, 0);
+    CHECK(!MTBTick(7, 1) && gTicked == 8 && !MTBTick(0, 1));
+    connect(8, 7);
+    CHECK(MTBTick(7, 1) && gTicked == 7);
+
+    // More trackpads than there's room for still tick, without leaving the others open.
+    for (uint64_t id = 1; id <= 3 * MTB_MAX_DEVICES; id++) {
+        gConnected[0] = id;
+        CHECK(MTBTick(id, 1) && gTicked == id && gOpened - gClosed <= MTB_MAX_DEVICES);
+    }
 
     puts("Haptic ticks OK");
 }

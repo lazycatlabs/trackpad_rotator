@@ -21,6 +21,7 @@ typedef struct {
     int32_t width;   // sensor surface in 1/100 mm (0 if unknown)
     int32_t height;
     uint64_t senderID; // registry ID its pointer events carry as their sender (0 if unknown)
+    uint64_t deviceID; // stays the same when the devices are listed again, unlike the index (0 if unknown)
 } MTBDeviceInfo;
 
 typedef void (*MTBTouchHandler)(int32_t deviceIndex, const MTBTouch *touches, int32_t count, double timestamp);
@@ -34,8 +35,8 @@ int32_t MTBDeviceCount(void);
 /// Fresh enumeration, used to detect devices being connected/disconnected.
 int32_t MTBProbeDeviceCount(void);
 bool MTBGetDeviceInfo(int32_t index, MTBDeviceInfo *out);
-/// One haptic tick on that device. False if it can't: no Force Touch, no such pattern, or not connected any more.
+/// One haptic tick on the device with that `deviceID`. False if it can't: no Force Touch, no such pattern, or not connected any more.
 /// A device's first tick can take half a second, so don't call it on the main thread.
-bool MTBTick(int32_t index, int32_t pattern);
+bool MTBTick(uint64_t device, int32_t pattern);
 
 #endif

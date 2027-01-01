@@ -2,8 +2,8 @@ import AppKit
 
 /// What a slide asks for, in the order it happened.
 enum EdgeSlideEvent {
-    /// How many steps to move an edge's setting, with the settings and the index of the trackpad it's on.
-    case step(EdgeSetting, Int, EdgeSliderSettings, device: Int32)
+    /// How many steps to move an edge's setting, with the settings and the `deviceID` of the trackpad it's on.
+    case step(EdgeSetting, Int, EdgeSliderSettings, device: UInt64)
     /// The last slide that was switching apps is over, however it ended: let go of ⌘.
     case endSwitchingApps
 }
