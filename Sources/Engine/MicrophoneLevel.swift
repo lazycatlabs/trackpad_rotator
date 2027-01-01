@@ -6,7 +6,8 @@ import Foundation
 enum MicrophoneLevel {
     /// What the last step asked for, and what the microphone made of it: each has its own set of levels and takes the
     /// nearest. The next step goes on from what was asked, or fine steps could keep rounding back to the same level.
-    private static let last = Locked<(device: AudioObjectID, asked: [Float], got: [Float], at: Double)?>(nil)
+    /// `microphone` is the device and the controls the levels belong to.
+    private static let last = Locked<(microphone: [UInt32], asked: [Float], got: [Float], at: Double)?>(nil)
     /// How long a microphone can take to show the level it was asked for, in seconds. A level that changes later
     /// than that was changed by something else.
     private static let settleTime = 0.5
@@ -18,7 +19,7 @@ enum MicrophoneLevel {
     static func step(up: Bool, fine: Bool) -> Bool {
         guard let device else { return false }
         let controls = controls(of: device)
-        return step(up: up, fine: fine, device: device, at: ProcessInfo.processInfo.systemUptime, read: {
+        return step(up: up, fine: fine, of: [device] + controls, at: ProcessInfo.processInfo.systemUptime, read: {
             let levels = levels(of: device, controls)
             return levels.count == controls.count ? levels : []
         }, write: { asked in
@@ -30,17 +31,17 @@ enum MicrophoneLevel {
     }
 
     /// The same for a microphone that's reached through `read` and `write`, which says whether every channel took its level.
-    static func step(up: Bool, fine: Bool, device: AudioObjectID, at time: Double,
+    static func step(up: Bool, fine: Bool, of microphone: [UInt32], at time: Double,
                      read: () -> [Float], write: ([Float]) -> Bool) -> Bool {
         let now = read()
         guard !now.isEmpty else { return false }
-        let last = last.get().flatMap { $0.device == device && ($0.got == now || time - $0.at < settleTime) ? $0 : nil }
+        let last = last.get().flatMap { $0.microphone == microphone && ($0.got == now || time - $0.at < settleTime) ? $0 : nil }
         let from = last?.asked ?? now
         let asked = stepped(from, up: up, fine: fine)
         guard asked != from else { return false }
         let done = write(asked), got = read()
         // After a failed write the next step starts from the real levels.
-        self.last.set(done ? (device, asked, got, time) : nil)
+        self.last.set(done ? (microphone, asked, got, time) : nil)
         // Compared with what the last step saw, so a change that shows up late still counts.
         return got != last?.got ?? now
     }
