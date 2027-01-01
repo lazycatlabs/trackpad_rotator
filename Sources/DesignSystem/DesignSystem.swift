@@ -106,5 +106,12 @@ enum Metrics {
         /// Finger dots: the reported touch size times `touchScale`, kept between these radii.
         static let touchRadius: ClosedRange<Double> = 9...22
         static let touchScale = 14.0
+
+        /// How far in from an edge a click still opens its settings, however thin its area. Clicks count `inset` outside the pad too.
+        static let edgeTargetDepth: CGFloat = 20
+        /// The outline of an edge that is off: lengths of the dashes and the gaps.
+        static let edgeOffDash: [CGFloat] = [3, 3]
+        /// The popover with an edge's settings.
+        static let edgeSettingsWidth: CGFloat = 340
     }
 }

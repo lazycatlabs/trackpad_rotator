@@ -115,7 +115,8 @@ private struct EdgeAppRow: View {
 }
 
 /// One edge and the action it runs, with a second row for the keys of a custom one.
-private struct EdgeRow: View {
+/// The touch preview shows it too, when you click an edge there.
+struct EdgeRow: View {
     var title: LocalizedStringKey
     var identifier: String
     /// Slides on this edge go left and right rather than up and down.
@@ -213,7 +214,7 @@ private extension HapticStrength {
     }
 }
 
-private extension EdgeAction {
+extension EdgeAction {
     var title: LocalizedStringKey {
         switch self {
         case .off: "Off"

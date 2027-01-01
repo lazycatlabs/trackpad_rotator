@@ -7,6 +7,7 @@ struct TouchPreviewSection: View {
     var transform: AxisTransform
     var target: DeviceTarget
     /// Shows the trackpad picked in the edge slider settings, with the areas where its slides start.
+    /// A click on an edge opens that edge's settings.
     var showsEdgeSliders = false
 
     var body: some View {
@@ -18,7 +19,8 @@ struct TouchPreviewSection: View {
                 PadCanvas(title: "Raw (trackpad's view)", device: device, transform: AxisTransform())
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
                 PadCanvas(title: "Mapped (your view)", device: device, transform: transform,
-                          edges: showsEdgeSliders ? settings.shownEdgeSliders[app: settings.shownEdgeApp] : nil)
+                          edges: showsEdgeSliders && settings.shownEdgeSliders.on ? settings.shownEdgeSliders[app: settings.shownEdgeApp] : nil,
+                          edgesAreClickable: showsEdgeSliders)
             }
         }
     }
@@ -31,8 +33,11 @@ struct TouchPreviewSection: View {
             ?? all.first
     }
 
+    /// The trackpad picked in the edge slider settings. While it's off and not connected, the preview has nothing
+    /// to show for it, so it keeps following the fingers on any other.
     private func edgeSliderDevice() -> DeviceSnapshot? {
         status.liveDevices().first { $0.isTrackpad && $0.info.builtIn == settings.showsBuiltInEdgeSliders }
+            ?? (settings.shownEdgeSliders.on ? nil : pickDevice())
     }
 }
 
@@ -43,10 +48,12 @@ private struct PadCanvas: View {
     var device: DeviceSnapshot?
     var transform: AxisTransform
     var edges: EdgeActions?
+    var edgesAreClickable = false
 
     private static let palette: [Color] = [.blue, .pink, .green, .orange, .purple, .teal, .yellow, .red, .indigo, .mint]
 
     var body: some View {
+        let (faceSize, scale) = face(in: CGSize(width: Pad.canvas, height: Pad.canvas))
         VStack(spacing: Spacing.sm) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Canvas { ctx, size in
@@ -54,10 +61,10 @@ private struct PadCanvas: View {
             }
             .frame(width: Pad.canvas, height: Pad.canvas)
             .background {
-                if let edges {
-                    let (size, scale) = face(in: CGSize(width: Pad.canvas, height: Pad.canvas))
-                    EdgeAreas(edges: edges, size: size, scale: scale, finger: finger)
-                }
+                if let edges { EdgeAreas(edges: edges, size: faceSize, scale: scale, finger: finger) }
+            }
+            .overlay {
+                if edgesAreClickable { EdgeTargets(size: faceSize, scale: scale) }
             }
             Text(readout).font(.caption.monospaced()).foregroundStyle(.secondary)
                 .frame(height: Pad.readoutHeight, alignment: .top)
@@ -185,5 +192,122 @@ private struct EdgeAreas: View {
                 .accessibilityIdentifier(identifier)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge)
         }
+    }
+}
+
+/// Makes the pad's edges clickable, including those that are off: a click opens that edge's settings.
+/// Nothing here follows the fingers, so the preview's redraws don't reach it or an open popover.
+private struct EdgeTargets: View {
+    @Environment(SettingsViewModel.self) private var settings
+    var size: CGSize
+    var scale: Double
+    @State private var mouse: CGPoint?
+
+    var body: some View {
+        @Bindable var settings = settings
+        let actions = $settings.shownEdgeSliders[app: settings.shownEdgeApp]
+        // Clicks count a little outside the pad too.
+        let pad = CGRect(origin: CGPoint(x: Metrics.Pad.inset, y: Metrics.Pad.inset), size: size)
+        ZStack {
+            EdgeTarget(title: "Left", identifier: "left", edge: .leading, pad: pad, scale: scale, mouse: mouse, setting: actions.left)
+            EdgeTarget(title: "Right", identifier: "right", edge: .trailing, pad: pad, scale: scale, mouse: mouse, setting: actions.right)
+            EdgeTarget(title: "Top", identifier: "top", edge: .top, pad: pad, scale: scale, mouse: mouse, setting: actions.top)
+            EdgeTarget(title: "Bottom", identifier: "bottom", edge: .bottom, pad: pad, scale: scale, mouse: mouse, setting: actions.bottom)
+        }
+        .frame(width: size.width + Metrics.Pad.inset * 2, height: size.height + Metrics.Pad.inset * 2)
+        // Followed here because `onHover` on a target ignores its shape and lights up the wrong edge.
+        .onContinuousHover { phase in
+            if case .active(let location) = phase { mouse = location } else { mouse = nil }
+        }
+    }
+}
+
+/// One clickable edge: dashed while it does nothing, highlighted under the mouse and while its settings are open.
+private struct EdgeTarget: View {
+    typealias Pad = Metrics.Pad
+
+    @Environment(SettingsViewModel.self) private var settings
+    var title: LocalizedStringKey
+    var identifier: String
+    var edge: Edge
+    /// The pad within this view.
+    var pad: CGRect
+    var scale: Double
+    var mouse: CGPoint?
+    @Binding var setting: EdgeSetting
+    @State private var isOpen = false
+
+    var body: some View {
+        let depth = setting.width * scale
+        let area = strip(depth: depth).intersection(Path(roundedRect: pad, cornerRadius: Radius.lg))
+        let target = strip(depth: max(depth, Pad.edgeTargetDepth), outset: Pad.inset)
+        let action = settings.shownEdgeSliders.on ? setting.action : .off
+        Button { isOpen = true } label: {
+            ZStack {
+                Color.clear
+                if isOpen || mouse.map({ target.contains($0) }) == true {
+                    area.fill(Color.accentColor.opacity(Opacity.faint))
+                    area.stroke(Color.accentColor, lineWidth: Metrics.hairline)
+                } else if action == .off {
+                    area.stroke(.secondary.opacity(Opacity.muted), style: StrokeStyle(lineWidth: Metrics.hairline, dash: Pad.edgeOffDash))
+                }
+            }
+            .contentShape(target)
+        }
+        .buttonStyle(.plain)
+        .contentShape([.accessibility, .focusEffect], target)
+        .accessibilityLabel("\(Text(title)) edge")
+        .accessibilityValue(action.title)
+        .accessibilityHint("Opens this edge's settings")
+        .accessibilityIdentifier("preview.target.\(identifier)")
+        .popover(isPresented: $isOpen, attachmentAnchor: .rect(.rect(area.boundingRect)), arrowEdge: edge) {
+            EdgeSettingsPage(title: title, identifier: "preview.settings.\(identifier)",
+                             sideways: edge == .top || edge == .bottom, setting: $setting)
+        }
+    }
+
+    /// A strip along this edge. Its ends are cut at 45°, so strips never overlap
+    /// and a corner belongs to the nearest edge.
+    private func strip(depth: Double, outset: Double = 0) -> Path {
+        let outer = ends(in: pad.insetBy(dx: -outset, dy: -outset))
+        let inner = ends(in: pad.insetBy(dx: depth, dy: depth))
+        return Path { path in
+            path.addLines([outer.0, outer.1, inner.1, inner.0])
+            path.closeSubpath()
+        }
+    }
+
+    /// Both ends of this edge of a rectangle.
+    private func ends(in rect: CGRect) -> (CGPoint, CGPoint) {
+        switch edge {
+        case .leading: (CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.minX, y: rect.maxY))
+        case .trailing: (CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY))
+        case .top: (CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY))
+        case .bottom: (CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY))
+        }
+    }
+}
+
+/// The popover of an edge clicked in the preview: the same controls as its row in the edge slider settings,
+/// and the trackpad's switch, since an edge does nothing while that is off.
+private struct EdgeSettingsPage: View {
+    @Environment(SettingsViewModel.self) private var settings
+    var title: LocalizedStringKey
+    var identifier: String
+    var sideways: Bool
+    @Binding var setting: EdgeSetting
+
+    var body: some View {
+        @Bindable var settings = settings
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            Toggle(settings.showsBuiltInEdgeSliders ? "Edge sliders on the built‑in trackpad" : "Edge sliders on the Magic Trackpad",
+                   isOn: $settings.shownEdgeSliders.on)
+                .toggleStyle(.checkbox)
+                .accessibilityIdentifier("preview.settings.on")
+            EdgeRow(title: title, identifier: identifier, sideways: sideways, setting: $setting)
+                .disabled(!settings.shownEdgeSliders.on)
+        }
+        .padding(Spacing.xl)
+        .frame(width: Metrics.Pad.edgeSettingsWidth)
     }
 }

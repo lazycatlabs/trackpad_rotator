@@ -10,7 +10,7 @@ struct MainPage: View {
         HStack(alignment: .top, spacing: Spacing.page) {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 TouchPreviewSection(transform: settings.config.transform, target: settings.config.target,
-                                    showsEdgeSliders: previewsEdgeSliders)
+                                    showsEdgeSliders: tab == .gestures)
                 Text(previewCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -22,12 +22,12 @@ struct MainPage: View {
         .padding(Spacing.page)
     }
 
-    /// Next to the edge slider settings, the preview shows how wide their areas are.
-    private var previewsEdgeSliders: Bool { tab == .gestures && settings.shownEdgeSliders.on }
-
+    /// Next to the edge slider settings, the preview is about the trackpad picked there.
     private var previewCaption: LocalizedStringKey {
-        previewsEdgeSliders
-            ? "The strips on the right pad are where a slide can start on the trackpad picked in Edge sliders, to scale. Put one finger on that trackpad: a strip lights up while your finger is in it."
+        tab == .gestures
+            ? settings.shownEdgeSliders.on
+                ? "Click an edge of the right pad to choose what a slide along it does on the trackpad picked in Edge sliders. The coloured strips are where a slide can start, to scale: one lights up while your finger is in it. Dashed edges are off."
+                : "Click an edge of the right pad to turn on edge sliders for the trackpad picked in Edge sliders, and to choose what a slide along that edge does."
             : "Put your fingers on the trackpad. The left pad shows the raw touch points the trackpad reports; the right pad shows them after your orientation and X/Y settings. When it's right, moving your finger \u{201C}up\u{201D} makes the dot on the right move up."
     }
 
