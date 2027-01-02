@@ -3,6 +3,7 @@
 #include <IOKit/IOKitLib.h>
 #include <dlfcn.h>
 #include <pthread.h>
+#include <stdatomic.h>
 
 typedef struct { float x, y; } mtPoint;
 typedef struct { mtPoint pos, vel; } mtReadout;
@@ -45,9 +46,11 @@ static int gLoadState; // 0 = not tried, 1 = ok, -1 = failed
 #define MTB_MAX_TOUCHES 32
 #define MTB_MAX_DEVICES 8
 
-// One per device, opened on its first tick. Take gActuatorLock before gLock, never after it.
+// One per device, opened on its first tick.
 static pthread_mutex_t gActuatorLock = PTHREAD_MUTEX_INITIALIZER;
-static CFTypeRef gActuators[MTB_MAX_DEVICES];
+static struct { uint64_t device; CFTypeRef actuator; } gActuators[MTB_MAX_DEVICES];
+// Set by MTBStop, which runs on the main thread and can't wait for a slow first tick: the next tick closes them.
+static atomic_bool gActuatorsStale;
 
 static bool load(void) {
     if (gLoadState) return gLoadState > 0;
@@ -121,38 +124,41 @@ int32_t MTBStart(MTBTouchHandler handler) {
     return (int32_t)n;
 }
 
-static void closeActuator(int32_t index) {
-    if (!gActuators[index]) return;
-    pCloseActuator(gActuators[index]);
-    CFRelease(gActuators[index]);
-    gActuators[index] = NULL;
+/// Frees the slot for `device`, or for any when it's 0.
+static void resetActuator(int32_t slot, uint64_t device) {
+    if (gActuators[slot].actuator) {
+        pCloseActuator(gActuators[slot].actuator);
+        CFRelease(gActuators[slot].actuator);
+    }
+    gActuators[slot].actuator = NULL;
+    gActuators[slot].device = device;
 }
 
-static bool openActuator(int32_t index) {
-    uint64_t id = 0;
-    pthread_mutex_lock(&gLock);
-    if (gDevices && index < CFArrayGetCount(gDevices)) {
-        pGetDeviceID((MTDeviceRef)CFArrayGetValueAtIndex(gDevices, index), &id);
-    }
-    pthread_mutex_unlock(&gLock);
-    CFTypeRef actuator = id ? pCreateActuator(id) : NULL;
+static bool openActuator(int32_t slot) {
+    CFTypeRef actuator = pCreateActuator(gActuators[slot].device);
     if (!actuator) return false;
     if (pOpenActuator(actuator) != 0) {
         CFRelease(actuator);
         return false;
     }
-    gActuators[index] = actuator;
+    gActuators[slot].actuator = actuator;
     return true;
 }
 
-bool MTBTick(int32_t index, int32_t pattern) {
-    if (!load() || !pGetDeviceID || !pCreateActuator || !pOpenActuator || !pCloseActuator || !pActuate) return false;
-    if (index < 0 || index >= MTB_MAX_DEVICES) return false;
+bool MTBTick(uint64_t device, int32_t pattern) {
+    if (!load() || !pCreateActuator || !pOpenActuator || !pCloseActuator || !pActuate) return false;
+    if (!device) return false;
     pthread_mutex_lock(&gActuatorLock);
-    bool ok = gActuators[index] && pActuate(gActuators[index], pattern, 0, 0, 0) == 0;
+    if (atomic_exchange(&gActuatorsStale, false)) {
+        for (int32_t i = 0; i < MTB_MAX_DEVICES; i++) resetActuator(i, 0);
+    }
+    int32_t slot = 0; // this device's, or else the first free one, or else the last
+    while (slot < MTB_MAX_DEVICES - 1 && gActuators[slot].device && gActuators[slot].device != device) slot++;
+    bool ok = gActuators[slot].device == device && gActuators[slot].actuator
+        && pActuate(gActuators[slot].actuator, pattern, 0, 0, 0) == 0;
     if (!ok) {
-        closeActuator(index); // stale, e.g. after the trackpad slept: open it again
-        ok = openActuator(index) && pActuate(gActuators[index], pattern, 0, 0, 0) == 0;
+        resetActuator(slot, device); // stale, e.g. after the trackpad slept: open it again
+        ok = openActuator(slot) && pActuate(gActuators[slot].actuator, pattern, 0, 0, 0) == 0;
     }
     pthread_mutex_unlock(&gActuatorLock);
     return ok;
@@ -164,10 +170,8 @@ void MTBStop(void) {
     gDevices = NULL;
     gHandler = NULL;
     pthread_mutex_unlock(&gLock);
-    // Indexes may mean other devices next time.
-    pthread_mutex_lock(&gActuatorLock);
-    for (int32_t i = 0; i < MTB_MAX_DEVICES; i++) closeActuator(i);
-    pthread_mutex_unlock(&gActuatorLock);
+    // A device that's connected again needs a new one.
+    atomic_store(&gActuatorsStale, true);
     if (!list) return;
     CFIndex n = CFArrayGetCount(list);
     for (CFIndex i = 0; i < n; i++) {
@@ -213,6 +217,8 @@ bool MTBGetDeviceInfo(int32_t index, MTBDeviceInfo *out) {
         out->senderID = 0;
         io_service_t service = pGetService ? pGetService(dev) : 0;
         if (service) IORegistryEntryGetRegistryEntryID(service, &out->senderID);
+        out->deviceID = 0;
+        if (pGetDeviceID) pGetDeviceID(dev, &out->deviceID);
     }
     pthread_mutex_unlock(&gLock);
     return ok;
